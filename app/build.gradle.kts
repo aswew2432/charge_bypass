@@ -1,3 +1,8 @@
+// Plain imports: in Gradle Kotlin DSL the identifier "java" resolves to the
+// java extension, so "java.io.File" style qualified names do not work.
+import java.io.File
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -25,17 +30,17 @@ android {
             // Without any keystore info the release build is left unsigned.
             val keystorePath = System.getenv("KEYSTORE_PATH")
             val keystoreBase64 = System.getenv("KEYSTORE_BASE64")
-            val resolvedStoreFile: java.io.File? =
+            val resolvedStoreFile: File? =
                 if (!keystorePath.isNullOrBlank()) {
                     project.file(keystorePath.orEmpty())
                 } else if (!keystoreBase64.isNullOrBlank()) {
-                    val decoded = java.io.File(
+                    val decoded = File(
                         project.layout.buildDirectory.get().asFile,
                         "keystore/release.keystore"
                     )
                     decoded.parentFile.mkdirs()
                     decoded.writeBytes(
-                        java.util.Base64.getDecoder()
+                        Base64.getDecoder()
                             .decode(keystoreBase64.filterNot { it.isWhitespace() })
                     )
                     decoded
