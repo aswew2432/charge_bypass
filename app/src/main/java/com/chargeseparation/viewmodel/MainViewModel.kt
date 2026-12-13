@@ -8,12 +8,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.chargeseparation.data.SettingsRepository
 import com.chargeseparation.root.ChargeController
-import com.chargeseparation.root.RootShell
+import com.chargeseparation.root.RootStatus
 import com.chargeseparation.service.ChargeService
 import com.chargeseparation.service.ChargeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -113,7 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val nodePath = settings.getNodePath()
         val state = withContext(Dispatchers.IO) { ChargeController.fullRootCheck(nodePath) }
         ChargeState.setRootUi(state)
-        return state.status == RootShell.RootStatus.OK
+        return state.status == RootStatus.OK
     }
 
     // ------------------------------------------------------------------
