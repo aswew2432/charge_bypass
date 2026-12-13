@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Charge Separation</string>
+
+    <!-- Foreground service notification -->
+    <string name="channel_name">Charge control service</string>
+    <string name="channel_description">Keeps the charge bypass state under control</string>
+    <string name="notif_idle">Idle</string>
+    <string name="notif_bypass">Bypass active</string>
+    <string name="notif_charging">Charging</string>
+    <string name="notif_toggle">Toggle bypass</string>
+    <string name="notif_exit">Exit</string>
+
+    <!-- Root denied -->
+    <string name="root_denied">Grant root to this app in your root manager.</string>
+</resources>

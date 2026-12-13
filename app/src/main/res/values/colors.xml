@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_dark">#FF101014</color>
+    <color name="surface_dark">#FF1A1A20</color>
+    <color name="accent_red">#FFE53935</color>
+    <color name="bypass_green">#FF2ECC71</color>
+    <color name="bubble_grey">#FF6B6B78</color>
+    <color name="safety_red">#FFFF5252</color>
+    <color name="ic_launcher_background">#FF101014</color>
+</resources>
