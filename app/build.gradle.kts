@@ -17,8 +17,8 @@ android {
         applicationId = "com.chargeseparation"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -102,6 +102,5 @@ dependencies {
     // DataStore for settings, selected apps and bubble positions
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
-    // Root shell (Magisk / APatch)
-    implementation("com.github.topjohnwu.libsu:core:6.0.0")
+    // Root commands use a plain ProcessBuilder su helper (RootShell) - no libsu.
 }

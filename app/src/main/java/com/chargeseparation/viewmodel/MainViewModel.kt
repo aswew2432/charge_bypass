@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.chargeseparation.data.SettingsRepository
 import com.chargeseparation.root.ChargeController
+import com.chargeseparation.root.RootShell
 import com.chargeseparation.service.ChargeService
 import com.chargeseparation.service.ChargeState
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +72,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val resumeTick: StateFlow<Int> = _resumeTick.asStateFlow()
 
     private var testJob: Job? = null
+    private var rootPollJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -83,6 +85,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             settings.selectedApps.collect { _selectedApps.value = it }
         }
         loadApps()
+        // Fresh root check every time the app opens.
+        checkRoot()
+    }
+
+    // ------------------------------------------------------------------
+    // Root check (fresh processes every time - failed checks are never cached)
+    // ------------------------------------------------------------------
+
+    /**
+     * Runs a fresh root check now; while root is not OK it keeps retrying every
+     * 3 seconds so the card turns green as soon as the app is enabled in
+     * APatch/Magisk. Called on app open, onResume and by the Retry button.
+     */
+    fun checkRoot() {
+        rootPollJob?.cancel()
+        rootPollJob = viewModelScope.launch {
+            while (isActive) {
+                val ok = runRootCheckOnce()
+                if (ok) break
+                delay(3_000)
+            }
+        }
+    }
+
+    private suspend fun runRootCheckOnce(): Boolean {
+        val nodePath = settings.getNodePath()
+        val state = withContext(Dispatchers.IO) { ChargeController.fullRootCheck(nodePath) }
+        ChargeState.setRootUi(state)
+        return state.status == RootShell.RootStatus.OK
     }
 
     // ------------------------------------------------------------------
@@ -92,6 +123,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onActivityResumed() {
         _resumeTick.value++
         refreshNow()
+        // Fresh root check every time the app returns to the foreground.
+        checkRoot()
     }
 
     /** Refreshes the status values shown on the main screen (used while the service is idle). */

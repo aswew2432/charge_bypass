@@ -1,3 +1,1 @@
-# Keep the root shell library intact (it reflects on su internals).
--keep class com.topjohnwu.** { *; }
--dontwarn com.topjohnwu.**
+# Root access uses plain su processes (RootShell); no library rules needed.

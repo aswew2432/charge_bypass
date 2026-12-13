@@ -1,5 +1,6 @@
 package com.chargeseparation.service
 
+import com.chargeseparation.root.RootUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,8 +14,9 @@ object ChargeState {
     private val _serviceRunning = MutableStateFlow(false)
     val serviceRunning: StateFlow<Boolean> = _serviceRunning.asStateFlow()
 
-    private val _rootDenied = MutableStateFlow(false)
-    val rootDenied: StateFlow<Boolean> = _rootDenied.asStateFlow()
+    /** Root access state for the status card (fresh check every time, never cached). */
+    private val _rootUi = MutableStateFlow(RootUiState())
+    val rootUi: StateFlow<RootUiState> = _rootUi.asStateFlow()
 
     private val _chargerConnected = MutableStateFlow(false)
     val chargerConnected: StateFlow<Boolean> = _chargerConnected.asStateFlow()
@@ -55,8 +57,8 @@ object ChargeState {
         _serviceRunning.value = value
     }
 
-    internal fun setRootDenied(value: Boolean) {
-        _rootDenied.value = value
+    internal fun setRootUi(value: RootUiState) {
+        _rootUi.value = value
     }
 
     internal fun setChargerConnected(value: Boolean) {

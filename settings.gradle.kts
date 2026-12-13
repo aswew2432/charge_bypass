@@ -11,8 +11,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // libsu is distributed through JitPack
-        maven("https://jitpack.io")
     }
 }
 

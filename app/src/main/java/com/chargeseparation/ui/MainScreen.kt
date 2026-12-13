@@ -37,12 +37,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.chargeseparation.root.RootStatus
 import com.chargeseparation.service.ChargeState
 import com.chargeseparation.ui.theme.BypassGreen
 import com.chargeseparation.ui.theme.SafetyRed
@@ -66,7 +70,6 @@ fun MainScreen(
 ) {
     val masterEnabled by viewModel.masterEnabled.collectAsState()
     val autoStart by viewModel.autoStartBypass.collectAsState()
-    val rootDenied by ChargeState.rootDenied.collectAsState()
     val chargerConnected by ChargeState.chargerConnected.collectAsState()
     val bypassActive by ChargeState.bypassActive.collectAsState()
     val bypassRequested by ChargeState.bypassRequested.collectAsState()
@@ -92,14 +95,8 @@ fun MainScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // ---- Root denied banner ----
-        if (rootDenied) {
-            Banner(
-                color = SafetyRed,
-                icon = Icons.Filled.Warning,
-                text = "Grant root to this app in your root manager."
-            )
-        }
+        // ---- Root access status card ----
+        RootStatusCard(onRetryRoot = viewModel::checkRoot)
 
         // ---- Permissions banner ----
         if (!overlayGranted || !usageGranted || !notificationsGranted) {
@@ -330,6 +327,103 @@ fun MainScreen(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+/**
+ * Root access status card. Shows the real reason root is (not) working:
+ *  - "su binary not found"
+ *  - "Root denied: open APatch Manager > Superuser and enable this app, then tap Retry"
+ *  - "Root OK" (+ kernel warning when the charging node is not writable)
+ * The raw su output is available in a small expandable "Details" area.
+ */
+@Composable
+private fun RootStatusCard(onRetryRoot: () -> Unit) {
+    val rootUi by ChargeState.rootUi.collectAsState()
+    var detailsOpen by remember { mutableStateOf(false) }
+
+    val statusColor = when (rootUi.status) {
+        RootStatus.OK -> if (rootUi.nodeWritable) BypassGreen else SafetyRed
+        RootStatus.DENIED, RootStatus.NOT_FOUND -> SafetyRed
+        RootStatus.CHECKING -> Color(0xFF9E9E9E)
+    }
+    val statusLabel = when (rootUi.status) {
+        RootStatus.OK -> "Root OK"
+        RootStatus.DENIED -> "Root denied"
+        RootStatus.NOT_FOUND -> "No su"
+        RootStatus.CHECKING -> "Checking"
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Root access", style = MaterialTheme.typography.titleMedium)
+                Banner(color = statusColor, icon = Icons.Filled.Security, text = statusLabel)
+            }
+
+            when {
+                rootUi.status == RootStatus.CHECKING && !rootUi.checked -> {
+                    Text(
+                        "Checking root access…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                rootUi.status == RootStatus.OK -> {
+                    Text("Root OK", style = MaterialTheme.typography.bodyMedium, color = BypassGreen)
+                    if (!rootUi.nodeWritable) {
+                        Text(
+                            "Your kernel does not allow bypass. Flash the patched boot image.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SafetyRed
+                        )
+                    }
+                }
+                rootUi.status == RootStatus.DENIED -> {
+                    Text(
+                        "Root denied: open APatch Manager > Superuser and enable this app, " +
+                            "then tap Retry",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SafetyRed
+                    )
+                }
+                rootUi.status == RootStatus.NOT_FOUND -> {
+                    Text(
+                        "su binary not found",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SafetyRed
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onRetryRoot) {
+                    Text("Retry root check")
+                }
+                TextButton(onClick = { detailsOpen = !detailsOpen }) {
+                    Text(if (detailsOpen) "Hide details" else "Details")
+                }
+            }
+
+            if (detailsOpen) {
+                Text(
+                    buildString {
+                        append(rootUi.rawOutput.ifBlank { "(no su output yet)" })
+                        if (rootUi.suPath.isNotBlank()) append("\nsu: ").append(rootUi.suPath)
+                        if (rootUi.nodeStat.isNotBlank()) append("\nnode: ").append(rootUi.nodeStat)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 

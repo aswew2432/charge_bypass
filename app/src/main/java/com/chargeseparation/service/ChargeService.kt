@@ -21,6 +21,7 @@ import com.chargeseparation.bubble.BubbleManager
 import com.chargeseparation.bubble.BubbleUiState
 import com.chargeseparation.data.SettingsRepository
 import com.chargeseparation.root.ChargeController
+import com.chargeseparation.root.RootStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -162,7 +163,8 @@ class ChargeService : Service() {
         startLoops()
 
         scope.launch {
-            ChargeState.setRootDenied(!ChargeController.isRootAvailable())
+            // Fresh root check every service start - never cached.
+            ChargeState.setRootUi(ChargeController.fullRootCheck(nodePath))
             refreshSnapshot()
             evaluateSafety()
             updateNotification()
@@ -344,13 +346,21 @@ class ChargeService : Service() {
             valueNormal = valueNormal
         )
         if (ok) {
-            ChargeState.setRootDenied(false)
+            // Keep the current root state; the UI re-checks periodically.
         } else {
-            ChargeState.setRootDenied(true)
             // SAFETY: on any error, restore NORMAL.
             bypassRequested = false
             ChargeState.setBypassRequested(false)
             ChargeController.forceNormal(nodePath, valueNormal)
+            val current = ChargeState.rootUi.value
+            ChargeState.setRootUi(
+                current.copy(
+                    status = RootStatus.DENIED,
+                    checked = true,
+                    rawOutput = (current.rawOutput +
+                        "\nRoot write failed: echo $valueBypass > $nodePath").trim()
+                )
+            )
             updateNotification()
         }
         return ok

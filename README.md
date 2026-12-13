@@ -50,8 +50,8 @@ active the value is re-applied every 10 seconds.
 1. Copy this whole folder to your machine (it is a complete Gradle project,
    including the Gradle wrapper).
 2. Open the folder in **Android Studio** (Ladybug or newer) with JDK 17.
-3. Let Gradle sync (it downloads Gradle 8.9 and all dependencies, including
-   libsu from JitPack).
+3. Let Gradle sync (it downloads Gradle 8.9 and all dependencies from Google
+   Maven and Maven Central).
 4. Connect the phone (USB debugging), press **Run**, or
    `Build > Build Bundle(s)/APK(s) > Build APK(s)`.
 5. On the phone: grant **root** (Magisk/APatch), **Display over other apps**

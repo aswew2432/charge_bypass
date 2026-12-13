@@ -1,17 +1,16 @@
 package com.chargeseparation.root
 
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Root shell wrapper (libsu) for the charging control sysfs nodes.
+ * Charging control through [RootShell] (`su -c "<cmd>"`).
  *
  * Tested on Red Magic 5S:
- *   bypass ON : echo 0 > /sys/class/power_supply/main/charging_enabled
+ *   bypass ON : su -c "echo 0 > /sys/class/power_supply/main/charging_enabled"
  *               -> status "Not charging", usb/online stays 1, current_now near 0
- *   NORMAL    : echo 1 > /sys/class/power_supply/main/charging_enabled
+ *   NORMAL    : su -c "echo 1 > /sys/class/power_supply/main/charging_enabled"
  */
 object ChargeController {
 
@@ -42,14 +41,40 @@ object ChargeController {
             get() = chargerOnline && batteryStatus.equals("Not charging", ignoreCase = true)
     }
 
-    /** True only when commands actually run with uid 0 (Magisk / APatch granted). */
-    suspend fun isRootAvailable(): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val result = Shell.cmd("id").exec()
-            result.isSuccess && result.out.any { it.contains("uid=0") }
-        } catch (t: Throwable) {
-            false
+    /**
+     * Fresh root check + charging-node check. Never cached: every call spawns
+     * new `su -c id` processes. Used by the UI loop, the service and the boot path.
+     */
+    suspend fun fullRootCheck(nodePath: String): RootUiState = withContext(Dispatchers.IO) {
+        val check = RootShell.checkRoot()
+        if (check.status != RootStatus.OK) {
+            return@withContext RootUiState(
+                status = check.status,
+                checked = true,
+                rawOutput = check.rawOutput,
+                suPath = check.suPath
+            )
         }
+        val path = nodePath.trim()
+        if (!SAFE_PATH.matches(path)) {
+            return@withContext RootUiState(
+                status = RootStatus.OK,
+                checked = true,
+                rawOutput = check.rawOutput,
+                suPath = check.suPath,
+                nodeStat = "invalid node path: $path",
+                nodeWritable = false
+            )
+        }
+        val node = RootShell.checkNode(path)
+        RootUiState(
+            status = RootStatus.OK,
+            checked = true,
+            rawOutput = check.rawOutput,
+            suPath = check.suPath,
+            nodeStat = node.raw,
+            nodeWritable = node.writable
+        )
     }
 
     suspend fun writeNode(path: String, value: String): Boolean = withContext(Dispatchers.IO) {
@@ -57,7 +82,8 @@ object ChargeController {
         val v = value.trim()
         if (!SAFE_PATH.matches(p) || !SAFE_VALUE.matches(v)) return@withContext false
         try {
-            Shell.cmd("echo $v > $p").exec().isSuccess
+            val result = RootShell.exec("echo $v > $p")
+            result.started && !result.timedOut && result.exitCode == 0
         } catch (t: Throwable) {
             false
         }
@@ -73,9 +99,9 @@ object ChargeController {
             // fall through to a root read
         }
         try {
-            val result = Shell.cmd("cat $p").exec()
-            if (result.isSuccess) {
-                result.out.joinToString("\n").trim().ifEmpty { null }
+            val result = RootShell.exec("cat $p")
+            if (result.started && !result.timedOut && result.exitCode == 0) {
+                result.output.trim().ifEmpty { null }
             } else {
                 null
             }
