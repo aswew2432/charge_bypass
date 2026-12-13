@@ -16,6 +16,41 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            // CI signs the release APK through environment variables:
+            //   KEYSTORE_PATH       - path to an already decoded keystore file, or
+            //   KEYSTORE_BASE64     - base64 of the keystore (decoded here as fallback)
+            //   KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+            // Without any keystore info the release build is left unsigned.
+            val keystorePath = System.getenv("KEYSTORE_PATH")
+            val keystoreBase64 = System.getenv("KEYSTORE_BASE64")
+            val resolvedStoreFile: java.io.File? =
+                if (!keystorePath.isNullOrBlank()) {
+                    project.file(keystorePath.orEmpty())
+                } else if (!keystoreBase64.isNullOrBlank()) {
+                    val decoded = java.io.File(
+                        project.layout.buildDirectory.get().asFile,
+                        "keystore/release.keystore"
+                    )
+                    decoded.parentFile.mkdirs()
+                    decoded.writeBytes(
+                        java.util.Base64.getDecoder()
+                            .decode(keystoreBase64.filterNot { it.isWhitespace() })
+                    )
+                    decoded
+                } else {
+                    null
+                }
+            if (resolvedStoreFile != null && resolvedStoreFile.exists()) {
+                storeFile = resolvedStoreFile
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -23,6 +58,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Sign when a keystore is available (CI); otherwise build unsigned.
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
 

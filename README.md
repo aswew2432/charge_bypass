@@ -62,6 +62,48 @@ active the value is re-applied every 10 seconds.
 > `gradle/wrapper/gradle-wrapper.jar` is included, so normally this is not
 > needed).
 
+## Releasing (GitHub Releases)
+
+CI (`.github/workflows/build-apk.yml`) builds the APK and attaches it to a
+GitHub Release on every `v*` tag. The workflow signs the release APK with your
+keystore; without keystore secrets it falls back to a debug-signed APK so a
+release is still produced.
+
+### 1. Create a signing keystore (once)
+
+```bash
+keytool -genkeypair -v -keystore release.keystore -alias charge-separation \
+  -keyalg RSA -keysize 2048 -validity 10000
+
+# print the base64 to copy into the secret (Linux):
+base64 -w0 release.keystore
+# (macOS):
+base64 -i release.keystore
+```
+
+### 2. Add repository secrets
+
+Repo → **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret              | Value                                    |
+| ------------------- | ---------------------------------------- |
+| `KEYSTORE_BASE64`   | base64 output from the command above     |
+| `KEYSTORE_PASSWORD` | the keystore password                    |
+| `KEY_ALIAS`         | the key alias (`charge-separation`)      |
+| `KEY_PASSWORD`      | the key password                         |
+
+### 3. Publish a release
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The **Build and Release APK** workflow builds `ChargeSeparation-v1.0.0.apk`,
+attaches it to a GitHub Release with generated release notes, and also uploads
+it as a workflow artifact. You can trigger it manually as well:
+**Actions → Build and Release APK → Run workflow**, enter a tag (e.g. `v1.0.0`).
+
 ## Requirements
 
 - Red Magic 5S (or another device whose charging node matches the one above —
