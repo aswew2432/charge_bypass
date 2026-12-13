@@ -26,7 +26,21 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Validate assembleRelease (the exact release build command)
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          set +e
+          ./gradlew assembleRelease --no-daemon --stacktrace > /tmp/build-release.log 2>&1
+          STATUS=$?
+          tail -n 60 /tmp/build-release.log
+          # Surface the error lines as workflow-command annotations so they are
+          # visible even when the run logs cannot be downloaded.
+          grep -E "(^e: |error:|FAILURE:|What went wrong|Caused by|Could not|not found|Execution failed)" /tmp/build-release.log | head -30 | while IFS= read -r line; do
+            echo "::error title=build-error::${line}"
+          done
+          tail -n 45 /tmp/build-release.log | while IFS= read -r line; do
+            echo "::error title=build-tail::${line}"
+          done
+          exit $STATUS
 
       - name: Validate assembleDebug (the fallback build command)
+        if: success()
         run: ./gradlew assembleDebug --no-daemon
