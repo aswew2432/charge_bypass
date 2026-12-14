@@ -247,6 +247,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settings.setAppSelected(packageName, selected) }
     }
 
+    /** Bulk actions from the Apps screen: select every app / every game / none. */
+    fun selectAllApps() {
+        viewModelScope.launch {
+            settings.setAppsSelected(_installedApps.value.map { it.packageName }, true)
+        }
+    }
+
+    fun selectAllGames() {
+        viewModelScope.launch {
+            settings.setAppsSelected(
+                _installedApps.value.filter { it.isGame }.map { it.packageName },
+                true
+            )
+        }
+    }
+
+    fun clearSelectedApps() {
+        viewModelScope.launch { settings.clearSelectedApps() }
+    }
+
     private fun queryInstalledApps(): List<AppEntry> {
         val pm = getApplication<Application>().packageManager
         val self = getApplication<Application>().packageName

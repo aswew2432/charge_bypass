@@ -18,7 +18,8 @@ the battery (less heat while gaming).
 - **Master toggle** — turns the whole Charge Separation system on/off.
 - **Manual bypass button** — works while a charger is connected.
 - **Apps screen** — installed apps and games with icon, name, toggle, search box
-  and a "games only" filter. Only toggled apps get the swipe panel and
+  and a "games only" filter, plus bulk buttons to select all apps, select all
+  games or clear the selection. Only toggled apps get the swipe panel and
   automatic bypass.
 - **Swipe panel** (like Red Magic Game Space) — while a toggled app is in the
   foreground, a small visible handle sits on the side edge(s) of the screen

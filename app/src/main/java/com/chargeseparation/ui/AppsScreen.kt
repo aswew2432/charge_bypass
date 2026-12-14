@@ -18,6 +18,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -42,9 +43,10 @@ import com.chargeseparation.viewmodel.AppEntry
 import com.chargeseparation.viewmodel.MainViewModel
 
 /**
- * Apps screen: installed apps and games with icon, name, toggle, a search box
- * and a "games only" filter. Only toggled apps get the swipe panel and
- * automatic bypass.
+ * Apps screen: installed apps and games with icon, name, toggle, a search box,
+ * a "games only" filter and bulk actions (select all apps, select all games,
+ * clear selection). Only toggled apps get the swipe panel and automatic
+ * bypass.
  */
 @Composable
 fun AppsScreen(viewModel: MainViewModel) {
@@ -89,6 +91,21 @@ fun AppsScreen(viewModel: MainViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(onClick = { viewModel.selectAllApps() }) {
+                Text("All apps")
+            }
+            OutlinedButton(onClick = { viewModel.selectAllGames() }) {
+                Text("All games")
+            }
+            OutlinedButton(onClick = { viewModel.clearSelectedApps() }) {
+                Text("Clear")
+            }
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

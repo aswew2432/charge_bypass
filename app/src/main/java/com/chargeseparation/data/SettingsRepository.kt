@@ -81,6 +81,19 @@ class SettingsRepository private constructor(context: Context) {
         }
     }
 
+    /** Adds or removes many apps in one write (bulk select from the Apps screen). */
+    suspend fun setAppsSelected(packages: Collection<String>, selected: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[KEY_SELECTED_APPS] ?: emptySet()
+            prefs[KEY_SELECTED_APPS] =
+                if (selected) current + packages else current - packages.toSet()
+        }
+    }
+
+    suspend fun clearSelectedApps() {
+        dataStore.edit { it[KEY_SELECTED_APPS] = emptySet() }
+    }
+
     // ---- swipe panel (Game Space style side handles) ----
 
     suspend fun setSwipePanelEnabled(value: Boolean) {
