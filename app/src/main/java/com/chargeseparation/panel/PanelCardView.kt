@@ -38,7 +38,7 @@ class PanelCardView(context: Context) : FrameLayout(context) {
     var callbacks: Callbacks? = null
 
     /** Edge the card slides in from; also the direction of the swipe-back. */
-    var edge: PanelEdge = PanelEdge.TOP
+    var edge: PanelEdge = PanelEdge.LEFT
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val swipeBackMinPx = 40f * resources.displayMetrics.density
@@ -184,7 +184,6 @@ class PanelCardView(context: Context) : FrameLayout(context) {
                 }
                 if (moved && !swipedBack) {
                     val back = when (edge) {
-                        PanelEdge.TOP -> downRawY - event.rawY
                         PanelEdge.LEFT -> downRawX - event.rawX
                         PanelEdge.RIGHT -> event.rawX - downRawX
                     }

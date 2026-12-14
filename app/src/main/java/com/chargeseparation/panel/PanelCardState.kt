@@ -1,17 +1,17 @@
 package com.chargeseparation.panel
 
 /**
- * Which screen edge the panel card slides in from.
+ * Which top corner the handle sits in / which side the panel card slides in
+ * from (Game Space style: swipe in from a top corner).
  */
-enum class PanelEdge { TOP, LEFT, RIGHT }
+enum class PanelEdge { LEFT, RIGHT }
 
 /**
- * Where the swipe strips are placed.
- *  - [AUTO]        : Top only in portrait, Top + sides in landscape (default).
- *  - [TOP_ONLY]    : only the top-edge strip.
- *  - [TOP_AND_SIDES]: top strip plus left/right edge strips.
+ * Which top corners show the handle.
+ *  - [BOTH] (default): top-left and top-right corners.
+ *  - [LEFT] / [RIGHT]: only that corner.
  */
-enum class SwipeArea { AUTO, TOP_ONLY, TOP_AND_SIDES }
+enum class CornerSide { BOTH, LEFT, RIGHT }
 
 /**
  * State of the swipe-panel status card.

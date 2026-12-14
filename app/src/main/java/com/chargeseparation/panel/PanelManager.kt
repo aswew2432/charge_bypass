@@ -16,14 +16,17 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 
 /**
- * Owns the swipe-panel overlay windows:
+ * Owns the swipe-panel overlay windows (Game Space style):
  *
- *  - one thin transparent trigger strip per enabled screen edge
+ *  - one small visible corner handle per enabled top corner
  *    (TYPE_APPLICATION_OVERLAY, FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL |
  *    FLAG_LAYOUT_IN_SCREEN) - recreated when the screen rotates,
- *  - the status card window, which slides in from the swiped edge (about
- *    200 ms), auto-hides after 3 s of no touch (2 s in banner mode) and is
- *    removed when hidden so it can never leak.
+ *  - the status card window, which slides in from the swiped side (about
+ *    200 ms), auto-hides after 3 s of no touch and is removed when hidden so
+ *    it can never leak,
+ *  - the change bubble: a small Game Space barrage-style bubble shown for
+ *    about 2 s after an automatic bypass change (FLAG_NOT_TOUCHABLE, so it
+ *    never takes touches away from the game).
  *
  * The card window is exactly card-sized with FLAG_NOT_TOUCH_MODAL so it never
  * blocks touches outside its own area, plus FLAG_WATCH_OUTSIDE_TOUCH so a tap
@@ -38,9 +41,9 @@ class PanelManager(
     /** Live configuration pushed by the service from the DataStore settings. */
     data class PanelConfig(
         val enabled: Boolean = true,
-        val stripThicknessDp: Int = 16,
-        val swipeArea: SwipeArea = SwipeArea.AUTO,
-        val bannerEnabled: Boolean = true
+        val cornerSizeDp: Int = 40,
+        val cornerSide: CornerSide = CornerSide.BOTH,
+        val bubbleEnabled: Boolean = true
     )
 
     private val appContext = context.applicationContext
@@ -50,12 +53,14 @@ class PanelManager(
     private var config = PanelConfig()
     private var latestState = PanelCardState()
 
-    private var stripsWanted = false
-    private val stripViews = ArrayList<TriggerStripView>()
+    private var handlesWanted = false
+    private val handleViews = ArrayList<CornerHandleView>()
 
     private var panelView: PanelCardView? = null
     private var panelParams: WindowManager.LayoutParams? = null
-    private var panelBanner = false
+
+    private var bubbleView: BubbleView? = null
+    private val hideBubbleRunnable = Runnable { hideBubbleNow(animated = true) }
 
     @Volatile
     private var anyVisible = false
@@ -64,12 +69,13 @@ class PanelManager(
 
     private val componentCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
-            // Re-create the strips on rotation; the open card follows the new
+            // Re-create the handles on rotation; the open card follows the new
             // geometry next time it is swiped in.
             mainHandler.post {
                 hidePanelNow(animated = false)
-                if (stripsWanted) {
-                    createStrips()
+                hideBubbleNow(animated = false)
+                if (handlesWanted) {
+                    createHandles()
                 }
             }
         }
@@ -98,9 +104,7 @@ class PanelManager(
         }
 
         override fun onTouchActivity() {
-            if (!panelBanner) {
-                scheduleAutoHide(INTERACTIVE_HIDE_MS)
-            }
+            scheduleAutoHide(INTERACTIVE_HIDE_MS)
         }
     }
 
@@ -108,14 +112,14 @@ class PanelManager(
         appContext.registerComponentCallbacks(componentCallbacks)
     }
 
-    /** True while any strip or the card is on screen (drives the 2 s refresh). */
+    /** True while any handle or the card is on screen (drives the 2 s refresh). */
     fun isAnyOverlayVisible(): Boolean = anyVisible
 
     fun updateConfig(newConfig: PanelConfig) {
         mainHandler.post {
             config = newConfig
-            if (stripsWanted) {
-                createStrips()
+            if (handlesWanted) {
+                createHandles()
             }
             panelView?.render(latestState)
         }
@@ -129,29 +133,32 @@ class PanelManager(
         }
     }
 
-    /** Show/hide the trigger strips (session active). */
-    fun setStripsVisible(visible: Boolean) {
+    /** Show/hide the corner handles (session active). */
+    fun setHandlesVisible(visible: Boolean) {
         mainHandler.post {
-            stripsWanted = visible
+            handlesWanted = visible
             if (visible) {
-                createStrips()
+                createHandles()
             } else {
-                removeStrips()
+                removeHandles()
             }
         }
     }
 
-    /** Open the card from the edge the user swiped in from. */
+    /** Open the card from the side the user swiped in from. */
     fun openFromEdge(edge: PanelEdge) {
-        mainHandler.post { showPanel(edge, banner = false, state = latestState) }
+        mainHandler.post { showPanel(edge, state = latestState) }
     }
 
-    /** Briefly (2 s) show the same card after an automatic bypass change. */
-    fun showBanner(state: PanelCardState) {
+    /**
+     * Briefly (~2 s) show the Game Space style bubble after an automatic
+     * bypass change.
+     */
+    fun showBubble(state: PanelCardState) {
         mainHandler.post {
-            if (!config.bannerEnabled) return@post
+            if (!config.bubbleEnabled) return@post
             latestState = state
-            showPanel(PanelEdge.TOP, banner = true, state = state)
+            showBubbleNow(state)
         }
     }
 
@@ -163,8 +170,9 @@ class PanelManager(
     /** Called from the service's onDestroy: remove every view. */
     fun destroy() {
         mainHandler.post {
-            removeStrips()
+            removeHandles()
             hidePanelNow(animated = false)
+            hideBubbleNow(animated = false)
         }
         try {
             appContext.unregisterComponentCallbacks(componentCallbacks)
@@ -173,71 +181,57 @@ class PanelManager(
     }
 
     // ------------------------------------------------------------------
-    // Trigger strips
+    // Corner handles
     // ------------------------------------------------------------------
 
-    private fun createStrips() {
-        removeStrips()
-        if (!stripsWanted || !config.enabled) return
+    private fun createHandles() {
+        removeHandles()
+        if (!handlesWanted || !config.enabled) return
         val bounds = screenBounds()
         val insets = cutoutInsets()
-        val landscape =
-            appContext.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val thickness = dp(config.stripThicknessDp.coerceIn(8, 32))
-        val sides = when (config.swipeArea) {
-            SwipeArea.TOP_ONLY -> false
-            SwipeArea.TOP_AND_SIDES -> true
-            SwipeArea.AUTO -> landscape
-        }
+        val size = config.cornerSizeDp.coerceIn(24, 64)
+        val width = dp(size + 24) // comfortable swipe zone
+        val height = dp(maxOf(size + 24, 52))
+        val wantLeft =
+            config.cornerSide == CornerSide.BOTH || config.cornerSide == CornerSide.LEFT
+        val wantRight =
+            config.cornerSide == CornerSide.BOTH || config.cornerSide == CornerSide.RIGHT
 
-        // Top edge: middle 60% of the width in portrait, middle 40% in
-        // landscape (never the corners), placed below any display cutout.
-        val topWidth =
-            ((if (landscape) 0.40f else 0.60f) * bounds.width()).toInt()
-        addStrip(
-            PanelEdge.TOP,
-            width = topWidth,
-            height = thickness,
-            x = bounds.left + (bounds.width() - topWidth) / 2,
-            y = bounds.top + insets.top
-        )
-
-        if (sides) {
-            // Left/right edge strips: 16 dp thick, middle 40% of the height.
-            val sideHeight = (0.40f * bounds.height()).toInt()
-            val sideY = bounds.top + (bounds.height() - sideHeight) / 2
-            addStrip(
+        if (wantLeft) {
+            addHandle(
                 PanelEdge.LEFT,
-                width = thickness,
-                height = sideHeight,
+                width = width,
+                height = height,
                 x = bounds.left + insets.left,
-                y = sideY
-            )
-            addStrip(
-                PanelEdge.RIGHT,
-                width = thickness,
-                height = sideHeight,
-                x = bounds.right - insets.right - thickness,
-                y = sideY
+                y = bounds.top + insets.top
             )
         }
-        anyVisible = stripViews.isNotEmpty() || panelView != null
+        if (wantRight) {
+            addHandle(
+                PanelEdge.RIGHT,
+                width = width,
+                height = height,
+                x = bounds.right - insets.right - width,
+                y = bounds.top + insets.top
+            )
+        }
+        anyVisible = handleViews.isNotEmpty() || panelView != null
     }
 
-    private fun addStrip(edge: PanelEdge, width: Int, height: Int, x: Int, y: Int) {
-        val view = TriggerStripView(appContext, edge) {
+    private fun addHandle(edge: PanelEdge, width: Int, height: Int, x: Int, y: Int) {
+        val view = CornerHandleView(appContext, edge, config.cornerSizeDp.coerceIn(24, 64)) {
             openFromEdge(edge)
         }
-        val params = stripParams(width, height, x, y)
+        val params = overlayParams(width, height, x, y)
         try {
             windowManager.addView(view, params)
-            stripViews.add(view)
+            handleViews.add(view)
         } catch (t: Throwable) {
             // Overlay permission gone; ignore.
         }
     }
 
-    private fun stripParams(width: Int, height: Int, x: Int, y: Int): WindowManager.LayoutParams =
+    private fun overlayParams(width: Int, height: Int, x: Int, y: Int): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
             width,
             height,
@@ -252,8 +246,8 @@ class PanelManager(
             this.y = y
         }
 
-    private fun removeStrips() {
-        for (view in stripViews) {
+    private fun removeHandles() {
+        for (view in handleViews) {
             try {
                 windowManager.removeViewImmediate(view)
             } catch (t: Throwable) {
@@ -264,7 +258,7 @@ class PanelManager(
                 }
             }
         }
-        stripViews.clear()
+        handleViews.clear()
         anyVisible = panelView != null
     }
 
@@ -272,7 +266,7 @@ class PanelManager(
     // Status card
     // ------------------------------------------------------------------
 
-    private fun showPanel(edge: PanelEdge, banner: Boolean, state: PanelCardState) {
+    private fun showPanel(edge: PanelEdge, state: PanelCardState) {
         hidePanelNow(animated = false)
         val bounds = screenBounds()
         val insets = cutoutInsets()
@@ -290,10 +284,6 @@ class PanelManager(
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             when (edge) {
-                PanelEdge.TOP -> {
-                    x = bounds.left + (bounds.width() - cardW) / 2
-                    y = bounds.top + insets.top + dp(8)
-                }
                 PanelEdge.LEFT -> {
                     x = bounds.left + insets.left + dp(8)
                     y = bounds.top + (bounds.height() - cardH) / 2
@@ -310,15 +300,13 @@ class PanelManager(
             this.edge = edge
             render(state)
             // Start just outside the window bounds and slide in (~200 ms).
-            when (edge) {
-                PanelEdge.TOP -> translationY = -(cardH + dp(16)).toFloat()
-                PanelEdge.LEFT -> translationX = -(cardW + dp(16)).toFloat()
-                PanelEdge.RIGHT -> translationX = (cardW + dp(16)).toFloat()
+            translationX = when (edge) {
+                PanelEdge.LEFT -> -(cardW + dp(16)).toFloat()
+                PanelEdge.RIGHT -> (cardW + dp(16)).toFloat()
             }
         }
         panelView = view
         panelParams = params
-        panelBanner = banner
         try {
             windowManager.addView(view, params)
             anyVisible = true
@@ -327,27 +315,23 @@ class PanelManager(
             panelParams = null
             return
         }
-        val targetX = 0f
-        val targetY = 0f
         view.animate()
-            .translationX(targetX)
-            .translationY(targetY)
+            .translationX(0f)
             .setDuration(SLIDE_IN_MS)
             .setInterpolator(DecelerateInterpolator())
             .start()
-        scheduleAutoHide(if (banner) BANNER_HIDE_MS else INTERACTIVE_HIDE_MS)
+        scheduleAutoHide(INTERACTIVE_HIDE_MS)
     }
 
     private fun hidePanelNow(animated: Boolean) {
         mainHandler.removeCallbacks(hidePanelRunnable)
         val view = panelView ?: run {
-            anyVisible = stripViews.isNotEmpty()
+            anyVisible = handleViews.isNotEmpty()
             return
         }
         panelView = null
         panelParams = null
-        panelBanner = false
-        anyVisible = stripViews.isNotEmpty()
+        anyVisible = handleViews.isNotEmpty()
         if (!animated) {
             try {
                 view.release()
@@ -362,19 +346,12 @@ class PanelManager(
             return
         }
         // Slide back out, then remove the view.
-        val edge = view.edge
-        val offX = when (edge) {
+        val offX = when (view.edge) {
             PanelEdge.LEFT -> -(view.width + dp(16)).toFloat()
             PanelEdge.RIGHT -> (view.width + dp(16)).toFloat()
-            else -> 0f
-        }
-        val offY = when (edge) {
-            PanelEdge.TOP -> -(view.height + dp(16)).toFloat()
-            else -> 0f
         }
         view.animate()
             .translationX(offX)
-            .translationY(offY)
             .alpha(0f)
             .setDuration(SLIDE_OUT_MS)
             .withEndAction {
@@ -395,6 +372,76 @@ class PanelManager(
     private fun scheduleAutoHide(delayMs: Long) {
         mainHandler.removeCallbacks(hidePanelRunnable)
         mainHandler.postDelayed(hidePanelRunnable, delayMs)
+    }
+
+    // ------------------------------------------------------------------
+    // Change bubble (Game Space barrage style)
+    // ------------------------------------------------------------------
+
+    private fun showBubbleNow(state: PanelCardState) {
+        hideBubbleNow(animated = false)
+        val bounds = screenBounds()
+        val insets = cutoutInsets()
+        val view = BubbleView(appContext).apply {
+            render(state)
+            alpha = 0f
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = bounds.top + insets.top + dp(12)
+        }
+        bubbleView = view
+        try {
+            windowManager.addView(view, params)
+        } catch (t: Throwable) {
+            bubbleView = null
+            return
+        }
+        view.animate().alpha(1f).setDuration(BUBBLE_FADE_IN_MS).start()
+        mainHandler.removeCallbacks(hideBubbleRunnable)
+        mainHandler.postDelayed(hideBubbleRunnable, BUBBLE_HIDE_MS)
+    }
+
+    private fun hideBubbleNow(animated: Boolean) {
+        mainHandler.removeCallbacks(hideBubbleRunnable)
+        val view = bubbleView ?: return
+        bubbleView = null
+        if (!animated) {
+            try {
+                windowManager.removeViewImmediate(view)
+            } catch (t: Throwable) {
+                try {
+                    windowManager.removeView(view)
+                } catch (t2: Throwable) {
+                    // already detached
+                }
+            }
+            return
+        }
+        view.animate()
+            .alpha(0f)
+            .setDuration(BUBBLE_FADE_OUT_MS)
+            .withEndAction {
+                try {
+                    windowManager.removeViewImmediate(view)
+                } catch (t: Throwable) {
+                    try {
+                        windowManager.removeView(view)
+                    } catch (t2: Throwable) {
+                        // already detached
+                    }
+                }
+            }
+            .start()
     }
 
     // ------------------------------------------------------------------
@@ -453,6 +500,8 @@ class PanelManager(
         private const val SLIDE_IN_MS = 200L
         private const val SLIDE_OUT_MS = 150L
         private const val INTERACTIVE_HIDE_MS = 3_000L
-        private const val BANNER_HIDE_MS = 2_000L
+        private const val BUBBLE_HIDE_MS = 2_000L
+        private const val BUBBLE_FADE_IN_MS = 150L
+        private const val BUBBLE_FADE_OUT_MS = 300L
     }
 }

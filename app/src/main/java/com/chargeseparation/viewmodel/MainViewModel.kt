@@ -50,14 +50,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- swipe panel settings ----
     val swipePanelEnabled: StateFlow<Boolean> =
         settings.swipePanelEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    val stripThicknessDp: StateFlow<Int> =
-        settings.stripThicknessDp.stateIn(viewModelScope, SharingStarted.Eagerly, 16)
-    val swipeArea: StateFlow<com.chargeseparation.panel.SwipeArea> =
-        settings.swipeArea.stateIn(
-            viewModelScope, SharingStarted.Eagerly, com.chargeseparation.panel.SwipeArea.AUTO
+    val cornerSizeDp: StateFlow<Int> =
+        settings.cornerSizeDp.stateIn(viewModelScope, SharingStarted.Eagerly, 40)
+    val cornerSide: StateFlow<com.chargeseparation.panel.CornerSide> =
+        settings.cornerSide.stateIn(
+            viewModelScope, SharingStarted.Eagerly, com.chargeseparation.panel.CornerSide.BOTH
         )
-    val showBannerOnBypassChange: StateFlow<Boolean> =
-        settings.showBannerOnBypassChange.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val showBubbleOnBypassChange: StateFlow<Boolean> =
+        settings.showBubbleOnBypassChange.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     private val _selectedApps = MutableStateFlow<Set<String>>(emptySet())
     val selectedApps: StateFlow<Set<String>> = _selectedApps.asStateFlow()
@@ -211,16 +211,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settings.setSwipePanelEnabled(enabled) }
     }
 
-    fun setStripThicknessDp(value: Int) {
-        viewModelScope.launch { settings.setStripThicknessDp(value) }
+    fun setCornerSizeDp(value: Int) {
+        viewModelScope.launch { settings.setCornerSizeDp(value) }
     }
 
-    fun setSwipeArea(value: com.chargeseparation.panel.SwipeArea) {
-        viewModelScope.launch { settings.setSwipeArea(value) }
+    fun setCornerSide(value: com.chargeseparation.panel.CornerSide) {
+        viewModelScope.launch { settings.setCornerSide(value) }
     }
 
-    fun setShowBannerOnBypassChange(enabled: Boolean) {
-        viewModelScope.launch { settings.setShowBannerOnBypassChange(enabled) }
+    fun setShowBubbleOnBypassChange(enabled: Boolean) {
+        viewModelScope.launch { settings.setShowBubbleOnBypassChange(enabled) }
     }
 
     fun setManualBypass(enabled: Boolean) {

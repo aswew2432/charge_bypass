@@ -43,7 +43,7 @@ import com.chargeseparation.viewmodel.MainViewModel
 
 /**
  * Apps screen: installed apps and games with icon, name, toggle, a search box
- * and a "games only" filter. Only toggled apps get the floating icon and
+ * and a "games only" filter. Only toggled apps get the swipe panel and
  * automatic bypass.
  */
 @Composable

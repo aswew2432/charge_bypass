@@ -20,7 +20,7 @@ import com.chargeseparation.data.SettingsRepository
 import com.chargeseparation.panel.PanelCardState
 import com.chargeseparation.panel.PanelListener
 import com.chargeseparation.panel.PanelManager
-import com.chargeseparation.panel.SwipeArea
+import com.chargeseparation.panel.CornerSide
 import com.chargeseparation.root.ChargeController
 import com.chargeseparation.root.RootStatus
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +39,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Foreground service that drives the whole engine:
  *
- *  - auto mode: shows the swipe-panel trigger strips while a toggled app is in
+ *  - auto mode: shows the swipe-panel corner handles while a toggled app is in
  *    front, starts bypass automatically when it opens (if the setting is on)
  *  - manual bypass via notification action / main screen / panel card
  *  - SAFETY: restores NORMAL when the service stops, the charger unplugs, a
@@ -62,8 +62,8 @@ class ChargeService : Service() {
     @Volatile private var valueBypass = ChargeController.DEFAULT_VALUE_BYPASS
     @Volatile private var valueNormal = ChargeController.DEFAULT_VALUE_NORMAL
     @Volatile private var swipePanelEnabled = true
-    @Volatile private var stripThicknessDp = 16
-    @Volatile private var swipeArea = SwipeArea.AUTO
+    @Volatile private var cornerSizeDp = 40
+    @Volatile private var cornerSide = CornerSide.BOTH
     @Volatile private var bannerEnabled = true
 
     // ---- engine state ----
@@ -301,19 +301,19 @@ class ChargeService : Service() {
             }
         }
         scope.launch {
-            settings.stripThicknessDp.collectLatest {
-                stripThicknessDp = it
+            settings.cornerSizeDp.collectLatest {
+                cornerSizeDp = it
                 pushPanelConfig()
             }
         }
         scope.launch {
-            settings.swipeArea.collectLatest {
-                swipeArea = it
+            settings.cornerSide.collectLatest {
+                cornerSide = it
                 pushPanelConfig()
             }
         }
         scope.launch {
-            settings.showBannerOnBypassChange.collectLatest {
+            settings.showBubbleOnBypassChange.collectLatest {
                 bannerEnabled = it
                 pushPanelConfig()
             }
@@ -324,9 +324,9 @@ class ChargeService : Service() {
         panelManager.updateConfig(
             PanelManager.PanelConfig(
                 enabled = swipePanelEnabled,
-                stripThicknessDp = stripThicknessDp,
-                swipeArea = swipeArea,
-                bannerEnabled = bannerEnabled
+                cornerSizeDp = cornerSizeDp,
+                cornerSide = cornerSide,
+                bubbleEnabled = bannerEnabled
             )
         )
     }
@@ -407,8 +407,8 @@ class ChargeService : Service() {
             pushPanelState()
             updateNotification()
             if (hadBypass) {
-                // Banner card shows "Battery low" / "Too hot".
-                panelManager.showBanner(buildPanelState())
+                // The bubble shows "Battery low" / "Too hot".
+                panelManager.showBubble(buildPanelState())
             }
         } else if (safetyLockout && level >= 22 && temp in 0f..43f) {
             // Hysteresis: clear the red state but never auto-restart bypass.
@@ -530,7 +530,7 @@ class ChargeService : Service() {
                             EventLog.log("Bypass ON (auto start)")
                             refreshSnapshot()
                             pushPanelState()
-                            panelManager.showBanner(buildPanelState())
+                            panelManager.showBubble(buildPanelState())
                         }
                     }
                 }
@@ -575,7 +575,7 @@ class ChargeService : Service() {
             pushPanelState()
             updateNotification()
             if (hadBypass) {
-                panelManager.showBanner(buildPanelState())
+                panelManager.showBubble(buildPanelState())
             }
             checkKeepAlive()
         }
@@ -590,7 +590,7 @@ class ChargeService : Service() {
                 EventLog.log("Bypass ON (auto start)")
                 refreshSnapshot()
                 pushPanelState()
-                panelManager.showBanner(buildPanelState())
+                panelManager.showBubble(buildPanelState())
             }
         }
     }
@@ -613,7 +613,7 @@ class ChargeService : Service() {
                 pushPanelState()
                 updateNotification()
                 if (hadBypass) {
-                    panelManager.showBanner(buildPanelState())
+                    panelManager.showBubble(buildPanelState())
                 }
             } else {
                 // Charger plugged in while a toggled app is in front.
@@ -625,7 +625,7 @@ class ChargeService : Service() {
                         EventLog.log("Bypass ON (auto start)")
                         refreshSnapshot()
                         pushPanelState()
-                        panelManager.showBanner(buildPanelState())
+                        panelManager.showBubble(buildPanelState())
                     }
                 }
                 updateOverlay()
@@ -639,11 +639,11 @@ class ChargeService : Service() {
     // Swipe panel
     // ------------------------------------------------------------------
 
-    /** Show or hide the trigger strips (same session logic as the old floating icon). */
+    /** Show or hide the corner handles (same session logic as before). */
     private fun updateOverlay() {
         val visible = masterEnabled && sessionPkg != null &&
             ChargeState.chargerConnected.value && !hiddenThisSession
-        panelManager.setStripsVisible(visible)
+        panelManager.setHandlesVisible(visible)
     }
 
     private fun pushPanelState() {
@@ -732,7 +732,7 @@ class ChargeService : Service() {
         bypassRequested = false
         ChargeState.setBypassRequested(false)
         restoreNormal("shutdown")
-        panelManager.setStripsVisible(false)
+        panelManager.setHandlesVisible(false)
         panelManager.hidePanel()
         stopSelf()
     }

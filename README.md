@@ -21,13 +21,13 @@ the battery (less heat while gaming).
   and a "games only" filter. Only toggled apps get the swipe panel and
   automatic bypass.
 - **Swipe panel** (like Red Magic Game Space) — while a toggled app is in the
-  foreground, an invisible trigger strip sits along the screen edge
+  foreground, a small visible handle sits in the top screen corner(s)
   (TYPE_APPLICATION_OVERLAY, FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL |
-  FLAG_LAYOUT_IN_SCREEN): 16 dp thick (adjustable 8–32 dp), covering the
-  middle 60% of the top edge in portrait / middle 40% in landscape, plus
-  optional left/right edge strips ("Swipe area" setting: Auto = top only in
-  portrait, top + sides in landscape). Swipe inward at least 48 dp to open
-  the status card (a plain tap or short swipe does nothing):
+  FLAG_LAYOUT_IN_SCREEN): a translucent pill at the top edge next to the
+  corner, size adjustable 24–64 dp ("Corner size"), both top corners by
+  default ("Corners": Both / Left / Right). Swipe inward at least 48 dp from
+  the corner to open the status card (a plain tap or short swipe does
+  nothing):
   - a rounded 220×72 dp card with a bolt icon and large text — green
     (`#2E7D32`) "Charge Separation ON" / red (`#C62828`) "Charge Separation
     OFF" (red card plus "Battery low" / "Too hot" while a safety limit forces
@@ -37,23 +37,24 @@ the battery (less heat while gaming).
     connected and there is no safety lockout),
   - it hides after 3 s without touch, when swiped back towards its edge or
     when tapped outside, and has a "Hide for this session" button,
-  - a 2 s banner card appears when bypass turns ON/OFF automatically
-    ("Show banner when bypass changes", default on),
+  - a small floating bubble (Game Space barrage-message style, never focus-
+    stealing) appears for 2 s when bypass turns ON/OFF automatically
+    ("Show bubble when bypass changes", default on),
   - the card state comes from the real hardware state (status `Not charging`
     with a charger online) combined with the requested state, and all overlay
     views are removed when the session ends or the service stops.
 - **Auto mode** — foreground service with UsageStatsManager: when a toggled app
-  is in front and a charger is connected, the swipe strips appear (and bypass
-  starts if "Start bypass automatically when the app opens" is on). When the
-  app closes or the charger unplugs, the strips disappear and NORMAL is
-  restored.
+  is in front and a charger is connected, the corner handles appear (and
+  bypass starts if "Start bypass automatically when the app opens" is on).
+  When the app closes or the charger unplugs, the handles disappear and
+  NORMAL is restored.
 - **Status card** — charger connected, battery %, temperature, current in mA
   and a "Bypass active" chip (status `Not charging` while `usb/online` is `1`).
 - **Settings** — editable node path and values plus a Test button that runs
   bypass for 10 seconds, shows status and `current_now`, then restores normal.
-  Swipe-panel options: "Enable swipe panel" switch, "Strip thickness" slider
-  (8–32 dp), "Swipe area" (Auto / Top only / Top + sides) and "Show banner
-  when bypass changes" switch.
+  Swipe-panel options: "Enable swipe panel" switch, "Corner size" slider
+  (24–64 dp), "Corners" (Both / Left / Right) and "Show bubble when bypass
+  changes" switch.
 - **Log** — collapsible list of the last 50 engine events (foreground changes,
   session start/end, bypass ON/OFF with the reason, root write failures,
   restoreNormal calls) with a *Copy log* button.
