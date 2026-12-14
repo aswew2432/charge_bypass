@@ -27,11 +27,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.chargeseparation.panel.SwipeArea
 import com.chargeseparation.root.RootStatus
 import com.chargeseparation.service.ChargeState
 import com.chargeseparation.service.EventLog
@@ -85,6 +88,12 @@ fun MainScreen(
     val settingsSaved by viewModel.settingsSaved.collectAsState()
     val testState by viewModel.testState.collectAsState()
 
+    // Swipe panel settings.
+    val swipePanelEnabled by viewModel.swipePanelEnabled.collectAsState()
+    val stripThickness by viewModel.stripThicknessDp.collectAsState()
+    val swipeArea by viewModel.swipeArea.collectAsState()
+    val showBanner by viewModel.showBannerOnBypassChange.collectAsState()
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -116,7 +125,7 @@ fun MainScreen(
                     if (!overlayGranted) {
                         PermissionRow(
                             icon = Icons.Filled.Lock,
-                            text = "Display over other apps (floating bubble)",
+                            text = "Display over other apps (swipe panel)",
                             button = "Grant",
                             onClick = onRequestOverlay
                         )
@@ -205,7 +214,7 @@ fun MainScreen(
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Off: the bubble shows grey and you tap it to start",
+                            "Off: swipe inward on the strip and tap the card to start",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -217,7 +226,7 @@ fun MainScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Toggled apps", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Only toggled apps get the floating icon and auto bypass",
+                            "Only toggled apps get the swipe panel and auto bypass",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -248,7 +257,7 @@ fun MainScreen(
                 }
                 Text(
                     "Normal charging is forced below 20% battery or above 45 °C " +
-                        "(bubble turns red), when the charger unplugs, when a toggled " +
+                        "(the panel turns red), when the charger unplugs, when a toggled " +
                         "app closes, on any error and at boot.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -326,6 +335,88 @@ fun MainScreen(
                         )
                     }
                     TestUiState.Idle -> Unit
+                }
+            }
+        }
+
+        // ---- Swipe panel settings ----
+        var thicknessDraft by remember(stripThickness) { mutableStateOf(stripThickness.toFloat()) }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Swipe panel", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Invisible edge strips while a toggled app is in front — " +
+                        "swipe inward to open the status panel.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Enable swipe panel", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Off: no strips and no status panel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = swipePanelEnabled,
+                        onCheckedChange = viewModel::setSwipePanelEnabled
+                    )
+                }
+                Text(
+                    "Strip thickness: ${thicknessDraft.toInt()} dp",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Slider(
+                    value = thicknessDraft,
+                    onValueChange = { thicknessDraft = it },
+                    onValueChangeFinished = {
+                        viewModel.setStripThicknessDp(thicknessDraft.toInt())
+                    },
+                    valueRange = 8f..32f,
+                    steps = 23
+                )
+                Text("Swipe area", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Default: Top only in portrait, Top + sides in landscape.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = swipeArea == SwipeArea.AUTO,
+                        onClick = { viewModel.setSwipeArea(SwipeArea.AUTO) },
+                        label = { Text("Auto") }
+                    )
+                    FilterChip(
+                        selected = swipeArea == SwipeArea.TOP_ONLY,
+                        onClick = { viewModel.setSwipeArea(SwipeArea.TOP_ONLY) },
+                        label = { Text("Top only") }
+                    )
+                    FilterChip(
+                        selected = swipeArea == SwipeArea.TOP_AND_SIDES,
+                        onClick = { viewModel.setSwipeArea(SwipeArea.TOP_AND_SIDES) },
+                        label = { Text("Top + sides") }
+                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Show banner when bypass changes", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Briefly shows the status card for 2 s on automatic changes",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = showBanner,
+                        onCheckedChange = viewModel::setShowBannerOnBypassChange
+                    )
                 }
             }
         }

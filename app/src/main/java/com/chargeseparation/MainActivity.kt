@@ -153,7 +153,7 @@ private fun ChargeSeparationAppUi(
             title = { Text("Display over other apps") },
             text = {
                 Text(
-                    "Charge Separation shows a small floating icon while a toggled " +
+                    "Charge Separation shows a swipe-down status panel while a toggled " +
                         "app or game is in the foreground. This needs the " +
                         "\"Display over other apps\" permission."
                 )

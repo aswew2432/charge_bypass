@@ -18,24 +18,42 @@ the battery (less heat while gaming).
 - **Master toggle** — turns the whole Charge Separation system on/off.
 - **Manual bypass button** — works while a charger is connected.
 - **Apps screen** — installed apps and games with icon, name, toggle, search box
-  and a "games only" filter. Only toggled apps get the floating icon and
+  and a "games only" filter. Only toggled apps get the swipe panel and
   automatic bypass.
-- **Floating icon** (like Red Magic Game Space) — a ~48dp round draggable
-  bubble shown while a toggled app is in the foreground (SYSTEM_ALERT_WINDOW /
-  TYPE_APPLICATION_OVERLAY from a foreground service):
-  - tap: toggle bypass (green = bypass active, grey = off, red = safety limit),
-  - long press: panel with battery %, temperature, current in mA and
-    "Hide for this session",
-  - snaps to the screen edge, fades after 3 s idle, remembers its position per
-    app in DataStore, never blocks touches outside its own area.
+- **Swipe panel** (like Red Magic Game Space) — while a toggled app is in the
+  foreground, an invisible trigger strip sits along the screen edge
+  (TYPE_APPLICATION_OVERLAY, FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL |
+  FLAG_LAYOUT_IN_SCREEN): 16 dp thick (adjustable 8–32 dp), covering the
+  middle 60% of the top edge in portrait / middle 40% in landscape, plus
+  optional left/right edge strips ("Swipe area" setting: Auto = top only in
+  portrait, top + sides in landscape). Swipe inward at least 48 dp to open
+  the status card (a plain tap or short swipe does nothing):
+  - a rounded 220×72 dp card with a bolt icon and large text — green
+    (`#2E7D32`) "Charge Separation ON" / red (`#C62828`) "Charge Separation
+    OFF" (red card plus "Battery low" / "Too hot" while a safety limit forces
+    normal charging) and one small line with battery %, temperature and
+    current in mA,
+  - tap the card to toggle bypass (short vibration; only while a charger is
+    connected and there is no safety lockout),
+  - it hides after 3 s without touch, when swiped back towards its edge or
+    when tapped outside, and has a "Hide for this session" button,
+  - a 2 s banner card appears when bypass turns ON/OFF automatically
+    ("Show banner when bypass changes", default on),
+  - the card state comes from the real hardware state (status `Not charging`
+    with a charger online) combined with the requested state, and all overlay
+    views are removed when the session ends or the service stops.
 - **Auto mode** — foreground service with UsageStatsManager: when a toggled app
-  is in front and a charger is connected, the bubble appears (and bypass starts
-  if "Start bypass automatically when the app opens" is on). When the app
-  closes or the charger unplugs, the bubble disappears and NORMAL is restored.
+  is in front and a charger is connected, the swipe strips appear (and bypass
+  starts if "Start bypass automatically when the app opens" is on). When the
+  app closes or the charger unplugs, the strips disappear and NORMAL is
+  restored.
 - **Status card** — charger connected, battery %, temperature, current in mA
   and a "Bypass active" chip (status `Not charging` while `usb/online` is `1`).
 - **Settings** — editable node path and values plus a Test button that runs
   bypass for 10 seconds, shows status and `current_now`, then restores normal.
+  Swipe-panel options: "Enable swipe panel" switch, "Strip thickness" slider
+  (8–32 dp), "Swipe area" (Auto / Top only / Top + sides) and "Show banner
+  when bypass changes" switch.
 - **Log** — collapsible list of the last 50 engine events (foreground changes,
   session start/end, bypass ON/OFF with the reason, root write failures,
   restoreNormal calls) with a *Copy log* button.
@@ -45,8 +63,8 @@ the battery (less heat while gaming).
 NORMAL charging is always written when the app/service stops, the charger
 unplugs, a toggled app closes, on any error, and at boot (BOOT_COMPLETED
 receiver). Below 20% battery or above 45 °C the bypass is forced off and the
-bubble turns red (it unlocks again above 22% / below 43 °C). While bypass is
-active the value is re-applied every 10 seconds.
+panel shows a red card (it unlocks again above 22% / below 43 °C). While
+bypass is active the value is re-applied every 10 seconds.
 
 ## Build steps (Android Studio)
 
@@ -98,14 +116,14 @@ Repo → **Settings → Secrets and variables → Actions → New repository sec
 ### 3. Publish a release
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
-The **Build and Release APK** workflow builds `ChargeSeparation-v1.0.0.apk`,
+The **Build and Release APK** workflow builds `ChargeSeparation-v1.2.0.apk`,
 attaches it to a GitHub Release with generated release notes, and also uploads
 it as a workflow artifact. You can trigger it manually as well:
-**Actions → Build and Release APK → Run workflow**, enter a tag (e.g. `v1.0.0`).
+**Actions → Build and Release APK → Run workflow**, enter a tag (e.g. `v1.2.0`).
 
 ## Requirements
 

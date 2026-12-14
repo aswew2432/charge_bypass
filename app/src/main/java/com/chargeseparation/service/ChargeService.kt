@@ -16,10 +16,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.chargeseparation.ChargeSeparationApp
 import com.chargeseparation.R
-import com.chargeseparation.bubble.BubbleListener
-import com.chargeseparation.bubble.BubbleManager
-import com.chargeseparation.bubble.BubbleUiState
 import com.chargeseparation.data.SettingsRepository
+import com.chargeseparation.panel.PanelCardState
+import com.chargeseparation.panel.PanelListener
+import com.chargeseparation.panel.PanelManager
+import com.chargeseparation.panel.SwipeArea
 import com.chargeseparation.root.ChargeController
 import com.chargeseparation.root.RootStatus
 import kotlinx.coroutines.CoroutineScope
@@ -38,9 +39,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Foreground service that drives the whole engine:
  *
- *  - auto mode: shows the floating bubble while a toggled app is in front,
- *    starts bypass automatically when it opens (if the setting is on)
- *  - manual bypass via notification action / main screen
+ *  - auto mode: shows the swipe-panel trigger strips while a toggled app is in
+ *    front, starts bypass automatically when it opens (if the setting is on)
+ *  - manual bypass via notification action / main screen / panel card
  *  - SAFETY: restores NORMAL when the service stops, the charger unplugs, a
  *    monitored app closes, on any error, below 20% battery or above 45 C
  *  - re-applies the bypass value every 10 seconds while it is active
@@ -50,7 +51,7 @@ class ChargeService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var settings: SettingsRepository
-    private lateinit var bubbleManager: BubbleManager
+    private lateinit var panelManager: PanelManager
     private lateinit var usageMonitor: UsageMonitor
 
     // ---- live mirrors of settings ----
@@ -60,6 +61,10 @@ class ChargeService : Service() {
     @Volatile private var nodePath = ChargeController.DEFAULT_NODE_PATH
     @Volatile private var valueBypass = ChargeController.DEFAULT_VALUE_BYPASS
     @Volatile private var valueNormal = ChargeController.DEFAULT_VALUE_NORMAL
+    @Volatile private var swipePanelEnabled = true
+    @Volatile private var stripThicknessDp = 16
+    @Volatile private var swipeArea = SwipeArea.AUTO
+    @Volatile private var bannerEnabled = true
 
     // ---- engine state ----
     @Volatile private var bypassRequested = false
@@ -92,7 +97,10 @@ class ChargeService : Service() {
             if (plugged >= 0) {
                 ChargeState.setChargerConnected(plugged != 0)
             }
-            scope.launch { evaluateSafety() }
+            scope.launch {
+                evaluateSafety()
+                pushPanelState()
+            }
         }
     }
 
@@ -106,36 +114,38 @@ class ChargeService : Service() {
     }
 
     // ------------------------------------------------------------------
-    // Bubble callbacks
+    // Swipe panel callbacks
     // ------------------------------------------------------------------
 
-    private val bubbleListener = object : BubbleListener {
+    private val panelListener = object : PanelListener {
         override fun onTap() {
             scope.launch {
                 if (safetyLockout) return@launch
                 if (bypassRequested) {
                     bypassRequested = false
                     ChargeState.setBypassRequested(false)
-                    EventLog.log("Bypass OFF (bubble tap)")
-                    restoreNormal("bubble tap")
+                    EventLog.log("Bypass OFF (panel tap)")
+                    restoreNormal("panel tap")
                 } else if (ChargeState.chargerConnected.value) {
                     bypassRequested = true
                     ChargeState.setBypassRequested(true)
                     if (writeBypassValue()) {
-                        EventLog.log("Bypass ON (bubble tap)")
+                        EventLog.log("Bypass ON (panel tap)")
+                        // Confirm the hardware state so the card updates at once.
+                        refreshSnapshot()
                     } else {
                         bypassRequested = false
                         ChargeState.setBypassRequested(false)
                     }
                 }
-                pushBubbleState()
+                pushPanelState()
                 updateNotification()
             }
         }
 
         override fun onHideForSession() {
             hiddenThisSession = true
-            scope.launch { updateBubble() }
+            scope.launch { updateOverlay() }
         }
     }
 
@@ -147,7 +157,7 @@ class ChargeService : Service() {
         super.onCreate()
         instance = this
         settings = SettingsRepository.get(this)
-        bubbleManager = BubbleManager(this, bubbleListener)
+        panelManager = PanelManager(this, panelListener)
         usageMonitor = UsageMonitor(this) { pkg -> handleForegroundChanged(pkg) }
         ChargeState.setServiceRunning(true)
         updateNotification()
@@ -177,6 +187,7 @@ class ChargeService : Service() {
             ChargeState.setRootUi(ChargeController.fullRootCheck(nodePath))
             refreshSnapshot()
             evaluateSafety()
+            pushPanelState()
             updateNotification()
         }
     }
@@ -197,7 +208,7 @@ class ChargeService : Service() {
             }
             ACTION_HIDE_SESSION -> {
                 hiddenThisSession = true
-                scope.launch { updateBubble() }
+                scope.launch { updateOverlay() }
             }
             ACTION_STOP -> scope.launch {
                 masterEnabled = false
@@ -212,8 +223,8 @@ class ChargeService : Service() {
 
     override fun onDestroy() {
         usageMonitor.stop()
-        // The bubble must never leak.
-        bubbleManager.destroy()
+        // The overlay views must never leak.
+        panelManager.destroy()
         try {
             unregisterReceiver(batteryReceiver)
         } catch (t: Throwable) {
@@ -241,7 +252,6 @@ class ChargeService : Service() {
         ChargeState.setServiceRunning(false)
         ChargeState.setBypassRequested(false)
         ChargeState.setBypassActive(false)
-        ChargeState.setBubbleVisible(false)
         instance = null
         super.onDestroy()
     }
@@ -284,6 +294,41 @@ class ChargeService : Service() {
         scope.launch {
             settings.valueNormal.collectLatest { valueNormal = it }
         }
+        scope.launch {
+            settings.swipePanelEnabled.collectLatest {
+                swipePanelEnabled = it
+                pushPanelConfig()
+            }
+        }
+        scope.launch {
+            settings.stripThicknessDp.collectLatest {
+                stripThicknessDp = it
+                pushPanelConfig()
+            }
+        }
+        scope.launch {
+            settings.swipeArea.collectLatest {
+                swipeArea = it
+                pushPanelConfig()
+            }
+        }
+        scope.launch {
+            settings.showBannerOnBypassChange.collectLatest {
+                bannerEnabled = it
+                pushPanelConfig()
+            }
+        }
+    }
+
+    private fun pushPanelConfig() {
+        panelManager.updateConfig(
+            PanelManager.PanelConfig(
+                enabled = swipePanelEnabled,
+                stripThicknessDp = stripThicknessDp,
+                swipeArea = swipeArea,
+                bannerEnabled = bannerEnabled
+            )
+        )
     }
 
     // ------------------------------------------------------------------
@@ -294,15 +339,16 @@ class ChargeService : Service() {
         if (loopsStarted) return
         loopsStarted = true
 
-        // Status refresh: 2 s while the main screen or the bubble is visible,
-        // 10 s otherwise (battery events still arrive through the receiver).
+        // Status refresh: 2 s while the main screen or the swipe panel is
+        // visible, 10 s otherwise (battery events still arrive via receiver).
         scope.launch {
             while (isActive) {
                 refreshSnapshot()
                 evaluateSafety()
-                pushBubbleState()
+                pushPanelState()
                 updateNotification()
-                val fast = ChargeState.mainScreenVisible.value || ChargeState.bubbleVisible.value
+                val fast = ChargeState.mainScreenVisible.value ||
+                    panelManager.isAnyOverlayVisible()
                 delay(if (fast) FAST_REFRESH_MS else SLOW_REFRESH_MS)
             }
         }
@@ -339,7 +385,7 @@ class ChargeService : Service() {
         )
     }
 
-    /** SAFETY: below 20% battery or above 45 C forces NORMAL and a red bubble. */
+    /** SAFETY: below 20% battery or above 45 C forces NORMAL and a red card. */
     private suspend fun evaluateSafety() {
         val level = ChargeState.batteryLevel.value
         val temp = ChargeState.temperatureC.value
@@ -350,20 +396,25 @@ class ChargeService : Service() {
             EventLog.log(
                 "Safety limit reached (battery=$level%, temp=${"%.1f".format(temp)} °C)"
             )
-            if (bypassRequested) {
+            val hadBypass = bypassRequested
+            if (hadBypass) {
                 EventLog.log("Bypass OFF (safety limit)")
             }
             bypassRequested = false
             ChargeState.setBypassRequested(false)
             // SAFETY: force NORMAL on any error / limit.
             restoreNormal("safety limit")
-            pushBubbleState()
+            pushPanelState()
             updateNotification()
+            if (hadBypass) {
+                // Banner card shows "Battery low" / "Too hot".
+                panelManager.showBanner(buildPanelState())
+            }
         } else if (safetyLockout && level >= 22 && temp in 0f..43f) {
             // Hysteresis: clear the red state but never auto-restart bypass.
             safetyLockout = false
             ChargeState.setSafetyLockout(false)
-            pushBubbleState()
+            pushPanelState()
         }
     }
 
@@ -414,7 +465,7 @@ class ChargeService : Service() {
                 // Not allowed right now: clear the intent again.
                 bypassRequested = false
                 ChargeState.setBypassRequested(false)
-                pushBubbleState()
+                pushPanelState()
                 updateNotification()
                 return
             }
@@ -422,6 +473,7 @@ class ChargeService : Service() {
             ChargeState.setBypassRequested(true)
             if (writeBypassValue()) {
                 EventLog.log("Bypass ON (manual)")
+                refreshSnapshot()
             } else {
                 bypassRequested = false
                 ChargeState.setBypassRequested(false)
@@ -433,7 +485,7 @@ class ChargeService : Service() {
             restoreNormal("manual")
             checkKeepAlive()
         }
-        pushBubbleState()
+        pushPanelState()
         updateNotification()
     }
 
@@ -443,7 +495,7 @@ class ChargeService : Service() {
 
     private fun handleForegroundChanged(pkg: String?) {
         // Opening this app itself changes nothing at all: keep the current
-        // session, the bubble and the bypass state exactly as they are.
+        // session, the overlay and the bypass state exactly as they are.
         if (pkg == packageName) return
         scope.launch {
             if (pkg != lastForegroundPkg) {
@@ -463,7 +515,7 @@ class ChargeService : Service() {
                     onSessionStart()
                 }
                 inSession && previous != pkg -> {
-                    // Switching between two toggled apps: keep bypass, move the bubble.
+                    // Switching between two toggled apps: keep bypass, move the overlay.
                     endSessionJob?.cancel()
                     endSessionJob = null
                     sessionPkg = pkg
@@ -476,6 +528,9 @@ class ChargeService : Service() {
                         ChargeState.setBypassRequested(true)
                         if (writeBypassValue()) {
                             EventLog.log("Bypass ON (auto start)")
+                            refreshSnapshot()
+                            pushPanelState()
+                            panelManager.showBanner(buildPanelState())
                         }
                     }
                 }
@@ -492,8 +547,8 @@ class ChargeService : Service() {
                 }
             }
             ChargeState.setForegroundApp(sessionPkg)
-            updateBubble()
-            pushBubbleState()
+            updateOverlay()
+            pushPanelState()
             updateNotification()
         }
     }
@@ -503,6 +558,7 @@ class ChargeService : Service() {
         endSessionJob = scope.launch {
             delay(SESSION_END_DEBOUNCE_MS)
             val pkg = sessionPkg
+            val hadBypass = bypassRequested
             sessionPkg = null
             hiddenThisSession = false
             EventLog.log("Session end: ${pkg ?: "(unknown)"}")
@@ -512,12 +568,15 @@ class ChargeService : Service() {
                 ChargeState.setBypassRequested(false)
                 restoreNormal("app closed")
             }
-            bubbleManager.hide()
-            ChargeState.setBubbleVisible(false)
+            // Remove the overlay views when the session ends (nothing may leak).
+            panelManager.hidePanel()
+            updateOverlay()
             ChargeState.setForegroundApp(null)
-            updateBubble()
-            pushBubbleState()
+            pushPanelState()
             updateNotification()
+            if (hadBypass) {
+                panelManager.showBanner(buildPanelState())
+            }
             checkKeepAlive()
         }
     }
@@ -529,6 +588,9 @@ class ChargeService : Service() {
             ChargeState.setBypassRequested(true)
             if (writeBypassValue()) {
                 EventLog.log("Bypass ON (auto start)")
+                refreshSnapshot()
+                pushPanelState()
+                panelManager.showBanner(buildPanelState())
             }
         }
     }
@@ -538,15 +600,21 @@ class ChargeService : Service() {
             ChargeState.setChargerConnected(connected)
             if (!connected) {
                 // SAFETY: restore NORMAL when the charger unplugs.
-                if (bypassRequested) {
+                val hadBypass = bypassRequested
+                if (hadBypass) {
                     EventLog.log("Bypass OFF (charger unplugged)")
                 }
                 bypassRequested = false
                 ChargeState.setBypassRequested(false)
                 restoreNormal("charger unplugged")
                 hiddenThisSession = false
-                bubbleManager.hide()
-                ChargeState.setBubbleVisible(false)
+                panelManager.hidePanel()
+                updateOverlay()
+                pushPanelState()
+                updateNotification()
+                if (hadBypass) {
+                    panelManager.showBanner(buildPanelState())
+                }
             } else {
                 // Charger plugged in while a toggled app is in front.
                 val pkg = sessionPkg
@@ -555,49 +623,54 @@ class ChargeService : Service() {
                     ChargeState.setBypassRequested(true)
                     if (writeBypassValue()) {
                         EventLog.log("Bypass ON (auto start)")
+                        refreshSnapshot()
+                        pushPanelState()
+                        panelManager.showBanner(buildPanelState())
                     }
                 }
-                updateBubble()
+                updateOverlay()
             }
-            pushBubbleState()
+            pushPanelState()
             updateNotification()
         }
     }
 
     // ------------------------------------------------------------------
-    // Bubble
+    // Swipe panel
     // ------------------------------------------------------------------
 
-    private suspend fun updateBubble() {
-        val pkg = sessionPkg
-        val visible = masterEnabled && pkg != null &&
+    /** Show or hide the trigger strips (same session logic as the old floating icon). */
+    private fun updateOverlay() {
+        val visible = masterEnabled && sessionPkg != null &&
             ChargeState.chargerConnected.value && !hiddenThisSession
-        if (visible && pkg != null) {
-            bubbleManager.show(pkg, buildBubbleState())
-            ChargeState.setBubbleVisible(true)
-        } else {
-            bubbleManager.hide()
-            ChargeState.setBubbleVisible(false)
-        }
+        panelManager.setStripsVisible(visible)
     }
 
-    private fun pushBubbleState() {
-        if (ChargeState.bubbleVisible.value) {
-            bubbleManager.update(buildBubbleState())
-        }
+    private fun pushPanelState() {
+        panelManager.update(buildPanelState())
     }
 
-    private fun buildBubbleState(): BubbleUiState {
+    /**
+     * Card state from the real hardware state (status "Not charging" with a
+     * charger online) COMBINED with the requested state, so the card never
+     * shows ON while charging has not actually stopped.
+     */
+    private fun buildPanelState(): PanelCardState {
         val level = ChargeState.batteryLevel.value
         val temp = ChargeState.temperatureC.value
         val current = ChargeState.currentMa.value
-        return BubbleUiState(
-            safetyLockout = safetyLockout,
-            bypassActive = ChargeState.bypassActive.value ||
-                (bypassRequested && !safetyLockout),
-            batteryText = "Battery: $level%",
-            tempText = "Temp: %.1f °C".format(temp),
-            currentText = "Current: %.0f mA".format(current)
+        val active = bypassRequested && ChargeState.bypassActive.value && !safetyLockout
+        val reason = when {
+            !safetyLockout -> null
+            level in 1..19 -> "Battery low"
+            else -> "Too hot"
+        }
+        return PanelCardState(
+            active = active,
+            batteryText = "$level%",
+            tempText = "%.1f °C".format(temp),
+            currentText = "%.0f mA".format(current),
+            safetyReason = reason
         )
     }
 
@@ -659,8 +732,8 @@ class ChargeService : Service() {
         bypassRequested = false
         ChargeState.setBypassRequested(false)
         restoreNormal("shutdown")
-        bubbleManager.hide()
-        ChargeState.setBubbleVisible(false)
+        panelManager.setStripsVisible(false)
+        panelManager.hidePanel()
         stopSelf()
     }
 

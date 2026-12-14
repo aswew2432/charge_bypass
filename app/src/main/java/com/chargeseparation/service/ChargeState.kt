@@ -41,15 +41,12 @@ object ChargeState {
     private val _bypassActive = MutableStateFlow(false)
     val bypassActive: StateFlow<Boolean> = _bypassActive.asStateFlow()
 
-    /** Battery below 20% or temperature above 45 C forces NORMAL and a red bubble. */
+    /** Battery below 20% or temperature above 45 C forces NORMAL and a red panel card. */
     private val _safetyLockout = MutableStateFlow(false)
     val safetyLockout: StateFlow<Boolean> = _safetyLockout.asStateFlow()
 
     private val _foregroundApp = MutableStateFlow<String?>(null)
     val foregroundApp: StateFlow<String?> = _foregroundApp.asStateFlow()
-
-    private val _bubbleVisible = MutableStateFlow(false)
-    val bubbleVisible: StateFlow<Boolean> = _bubbleVisible.asStateFlow()
 
     /** True while the main screen is visible (drives the 2 s/10 s refresh rate). */
     private val _mainScreenVisible = MutableStateFlow(false)
@@ -99,10 +96,6 @@ object ChargeState {
 
     internal fun setForegroundApp(value: String?) {
         _foregroundApp.value = value
-    }
-
-    internal fun setBubbleVisible(value: Boolean) {
-        _bubbleVisible.value = value
     }
 
     internal fun setMainScreenVisible(value: Boolean) {

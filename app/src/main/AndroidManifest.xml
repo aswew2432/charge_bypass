@@ -2,9 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Foreground service for auto mode + floating bubble -->
+    <!-- Foreground service for auto mode + swipe panel -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Short vibration when the swipe panel card toggles bypass -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Service notification (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -12,7 +15,7 @@
     <!-- Restore NORMAL charging at boot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Floating bubble: "Display over other apps" -->
+    <!-- Swipe panel: "Display over other apps" -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Foreground app detection (Usage Access) -->
@@ -45,7 +48,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground service: auto mode, bubble, safety loops -->
+        <!-- Foreground service: auto mode, swipe panel, safety loops -->
         <service
             android:name=".service.ChargeService"
             android:exported="false"

@@ -47,6 +47,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val autoStartBypass: StateFlow<Boolean> =
         settings.autoStartBypass.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    // ---- swipe panel settings ----
+    val swipePanelEnabled: StateFlow<Boolean> =
+        settings.swipePanelEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val stripThicknessDp: StateFlow<Int> =
+        settings.stripThicknessDp.stateIn(viewModelScope, SharingStarted.Eagerly, 16)
+    val swipeArea: StateFlow<com.chargeseparation.panel.SwipeArea> =
+        settings.swipeArea.stateIn(
+            viewModelScope, SharingStarted.Eagerly, com.chargeseparation.panel.SwipeArea.AUTO
+        )
+    val showBannerOnBypassChange: StateFlow<Boolean> =
+        settings.showBannerOnBypassChange.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     private val _selectedApps = MutableStateFlow<Set<String>>(emptySet())
     val selectedApps: StateFlow<Set<String>> = _selectedApps.asStateFlow()
 
@@ -193,6 +205,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoStartBypass(enabled: Boolean) {
         viewModelScope.launch { settings.setAutoStartBypass(enabled) }
+    }
+
+    fun setSwipePanelEnabled(enabled: Boolean) {
+        viewModelScope.launch { settings.setSwipePanelEnabled(enabled) }
+    }
+
+    fun setStripThicknessDp(value: Int) {
+        viewModelScope.launch { settings.setStripThicknessDp(value) }
+    }
+
+    fun setSwipeArea(value: com.chargeseparation.panel.SwipeArea) {
+        viewModelScope.launch { settings.setSwipeArea(value) }
+    }
+
+    fun setShowBannerOnBypassChange(enabled: Boolean) {
+        viewModelScope.launch { settings.setShowBannerOnBypassChange(enabled) }
     }
 
     fun setManualBypass(enabled: Boolean) {
