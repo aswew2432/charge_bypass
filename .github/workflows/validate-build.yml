@@ -16,7 +16,14 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK (compile check)
-        run: ./gradlew assembleDebug
-      - name: Report result
-        if: always()
-        run: echo "Validation build finished with ${{ job.status }}"
+        run: |
+          set +e
+          ./gradlew assembleDebug > build.log 2>&1
+          code=$?
+          tail -n 80 build.log
+          if [ $code -ne 0 ]; then
+            grep -E "^e: |FAILURE:|What went wrong|Could not (resolve|download)|> " build.log | head -30 | sed 's/^/::error title=build-error::/'
+            grep -qE "^e: " build.log || tail -n 25 build.log | sed 's/^/::error title=build-log::/'
+            exit $code
+          fi
+          echo "Build OK"
