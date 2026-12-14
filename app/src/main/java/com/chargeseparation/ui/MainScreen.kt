@@ -33,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -370,31 +369,72 @@ fun MainScreen(
                     )
                 }
                 Text(
-                    "Handle size: ${sizeDraft.toInt()} dp",
+                    "Handle size and position",
                     style = MaterialTheme.typography.bodyMedium
-                )
-                Slider(
-                    value = sizeDraft,
-                    onValueChange = { sizeDraft = it },
-                    onValueChangeFinished = {
-                        viewModel.setHandleSizeDp(sizeDraft.toInt())
-                    },
-                    valueRange = 24f..64f,
-                    steps = 39
                 )
                 Text(
-                    "Handle position: ${positionDraft.toInt()}% down the side",
-                    style = MaterialTheme.typography.bodyMedium
+                    "Drag the vertical sliders up or down.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Slider(
-                    value = positionDraft,
-                    onValueChange = { positionDraft = it },
-                    onValueChangeFinished = {
-                        viewModel.setHandlePositionPct(positionDraft.toInt())
-                    },
-                    valueRange = 20f..80f,
-                    steps = 60
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Handle size", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${sizeDraft.toInt()} dp",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "64",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        VerticalLineSlider(
+                            value = sizeDraft,
+                            onValueChange = { sizeDraft = it },
+                            onValueChangeFinished = {
+                                viewModel.setHandleSizeDp(sizeDraft.toInt())
+                            },
+                            valueRange = 24f..64f
+                        )
+                        Text(
+                            "24",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Handle position", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${positionDraft.toInt()} % down",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "20 %",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        VerticalLineSlider(
+                            value = positionDraft,
+                            onValueChange = { positionDraft = it },
+                            onValueChangeFinished = {
+                                viewModel.setHandlePositionPct(positionDraft.toInt())
+                            },
+                            valueRange = 20f..80f,
+                            upIncreases = false
+                        )
+                        Text(
+                            "80 %",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Text("Sides", style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "Which side(s) show the handle.",
