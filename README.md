@@ -36,6 +36,9 @@ the battery (less heat while gaming).
   and a "Bypass active" chip (status `Not charging` while `usb/online` is `1`).
 - **Settings** — editable node path and values plus a Test button that runs
   bypass for 10 seconds, shows status and `current_now`, then restores normal.
+- **Log** — collapsible list of the last 50 engine events (foreground changes,
+  session start/end, bypass ON/OFF with the reason, root write failures,
+  restoreNormal calls) with a *Copy log* button.
 
 ## Safety
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -43,11 +44,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.chargeseparation.root.RootStatus
 import com.chargeseparation.service.ChargeState
+import com.chargeseparation.service.EventLog
 import com.chargeseparation.ui.theme.BypassGreen
 import com.chargeseparation.ui.theme.SafetyRed
 import com.chargeseparation.viewmodel.MainViewModel
@@ -322,6 +326,59 @@ fun MainScreen(
                         )
                     }
                     TestUiState.Idle -> Unit
+                }
+            }
+        }
+
+        // ---- Log (collapsible) ----
+        var logOpen by remember { mutableStateOf(false) }
+        val logEntries by EventLog.entries.collectAsState()
+        val clipboard = LocalClipboardManager.current
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Log", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(EventLog.format()))
+                    }) {
+                        Text("Copy log")
+                    }
+                }
+                TextButton(onClick = { logOpen = !logOpen }) {
+                    Text(if (logOpen) "Hide log" else "Show log")
+                }
+                if (logOpen) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState())
+                            .background(Color(0x14000000), RoundedCornerShape(8.dp))
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (logEntries.isEmpty()) {
+                            Text(
+                                "No events yet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        logEntries.forEach { entry ->
+                            Text(
+                                "${entry.time}  ${entry.message}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

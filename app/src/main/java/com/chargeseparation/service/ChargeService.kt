@@ -44,6 +44,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *  - SAFETY: restores NORMAL when the service stops, the charger unplugs, a
  *    monitored app closes, on any error, below 20% battery or above 45 C
  *  - re-applies the bypass value every 10 seconds while it is active
+ *  - engine events are recorded in [EventLog] for the on-screen Log section
  */
 class ChargeService : Service() {
 
@@ -68,6 +69,7 @@ class ChargeService : Service() {
     @Volatile private var hiddenThisSession = false
 
     private var loopsStarted = false
+    private var endSessionJob: Job? = null
 
     // ------------------------------------------------------------------
     // Broadcast receivers
@@ -84,6 +86,11 @@ class ChargeService : Service() {
             val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
             if (tempTenths != Int.MIN_VALUE) {
                 ChargeState.setTemperatureC(tempTenths / 10f)
+            }
+            // Charger state without root: EXTRA_PLUGGED != 0 means a charger.
+            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
+            if (plugged >= 0) {
+                ChargeState.setChargerConnected(plugged != 0)
             }
             scope.launch { evaluateSafety() }
         }
@@ -109,11 +116,14 @@ class ChargeService : Service() {
                 if (bypassRequested) {
                     bypassRequested = false
                     ChargeState.setBypassRequested(false)
-                    restoreNormal()
+                    EventLog.log("Bypass OFF (bubble tap)")
+                    restoreNormal("bubble tap")
                 } else if (ChargeState.chargerConnected.value) {
                     bypassRequested = true
                     ChargeState.setBypassRequested(true)
-                    if (!writeBypassValue()) {
+                    if (writeBypassValue()) {
+                        EventLog.log("Bypass ON (bubble tap)")
+                    } else {
                         bypassRequested = false
                         ChargeState.setBypassRequested(false)
                     }
@@ -214,11 +224,15 @@ class ChargeService : Service() {
         }
         scope.cancel()
         // SAFETY: always write the NORMAL value when the service stops.
+        EventLog.log("restoreNormal (service stop)")
         try {
             runBlocking {
                 withTimeoutOrNull(3_000) {
                     withContext(Dispatchers.IO) {
-                        ChargeController.forceNormal(nodePath, valueNormal)
+                        val ok = ChargeController.forceNormal(nodePath, valueNormal)
+                        if (!ok) {
+                            EventLog.log("Root write failed: echo $valueNormal > $nodePath")
+                        }
                     }
                 }
             }
@@ -280,14 +294,16 @@ class ChargeService : Service() {
         if (loopsStarted) return
         loopsStarted = true
 
-        // Fast loop: refresh status snapshot + safety evaluation every 2 seconds.
+        // Status refresh: 2 s while the main screen or the bubble is visible,
+        // 10 s otherwise (battery events still arrive through the receiver).
         scope.launch {
             while (isActive) {
                 refreshSnapshot()
                 evaluateSafety()
                 pushBubbleState()
                 updateNotification()
-                delay(2_000)
+                val fast = ChargeState.mainScreenVisible.value || ChargeState.bubbleVisible.value
+                delay(if (fast) FAST_REFRESH_MS else SLOW_REFRESH_MS)
             }
         }
 
@@ -308,12 +324,19 @@ class ChargeService : Service() {
 
     private suspend fun refreshSnapshot() {
         val snapshot = ChargeController.readSnapshot()
-        ChargeState.setChargerConnected(snapshot.chargerOnline)
-        ChargeState.setBatteryStatus(snapshot.batteryStatus)
-        snapshot.currentUa?.let { ChargeState.setCurrentMa(it / 1000f) }
-        snapshot.capacity?.let { ChargeState.setBatteryLevel(it) }
-        snapshot.temperatureTenthsC?.let { ChargeState.setTemperatureC(it / 10f) }
-        ChargeState.setBypassActive(snapshot.isBypassObserved)
+        if (snapshot.readOk) {
+            snapshot.batteryStatus?.let { ChargeState.setBatteryStatus(it) }
+            snapshot.currentUa?.let { ChargeState.setCurrentMa(it / 1000f) }
+            // The sysfs reads only ever CONFIRM "charger online". A failed root
+            // read never clears the last known good value from the broadcast.
+            if (snapshot.usbOnline == true || snapshot.pcPortOnline == true) {
+                ChargeState.setChargerConnected(true)
+            }
+        }
+        ChargeState.setBypassActive(
+            ChargeState.chargerConnected.value &&
+                ChargeState.batteryStatus.value.equals("Not charging", ignoreCase = true)
+        )
     }
 
     /** SAFETY: below 20% battery or above 45 C forces NORMAL and a red bubble. */
@@ -324,10 +347,16 @@ class ChargeService : Service() {
         if (!safetyLockout && ((level in 1..19) || temp > 45f)) {
             safetyLockout = true
             ChargeState.setSafetyLockout(true)
+            EventLog.log(
+                "Safety limit reached (battery=$level%, temp=${"%.1f".format(temp)} °C)"
+            )
+            if (bypassRequested) {
+                EventLog.log("Bypass OFF (safety limit)")
+            }
             bypassRequested = false
             ChargeState.setBypassRequested(false)
             // SAFETY: force NORMAL on any error / limit.
-            restoreNormal()
+            restoreNormal("safety limit")
             pushBubbleState()
             updateNotification()
         } else if (safetyLockout && level >= 22 && temp in 0f..43f) {
@@ -349,6 +378,7 @@ class ChargeService : Service() {
             // Keep the current root state; the UI re-checks periodically.
         } else {
             // SAFETY: on any error, restore NORMAL.
+            EventLog.log("Root write failed: echo $valueBypass > $nodePath")
             bypassRequested = false
             ChargeState.setBypassRequested(false)
             ChargeController.forceNormal(nodePath, valueNormal)
@@ -366,8 +396,12 @@ class ChargeService : Service() {
         return ok
     }
 
-    private suspend fun restoreNormal() {
-        ChargeController.forceNormal(nodePath, valueNormal)
+    private suspend fun restoreNormal(reason: String) {
+        EventLog.log("restoreNormal ($reason)")
+        val ok = ChargeController.forceNormal(nodePath, valueNormal)
+        if (!ok) {
+            EventLog.log("Root write failed: echo $valueNormal > $nodePath")
+        }
         ChargeState.setBypassRequested(false)
         delay(250)
         refreshSnapshot()
@@ -386,14 +420,17 @@ class ChargeService : Service() {
             }
             bypassRequested = true
             ChargeState.setBypassRequested(true)
-            if (!writeBypassValue()) {
+            if (writeBypassValue()) {
+                EventLog.log("Bypass ON (manual)")
+            } else {
                 bypassRequested = false
                 ChargeState.setBypassRequested(false)
             }
         } else {
             bypassRequested = false
             ChargeState.setBypassRequested(false)
-            restoreNormal()
+            EventLog.log("Bypass OFF (manual)")
+            restoreNormal("manual")
             checkKeepAlive()
         }
         pushBubbleState()
@@ -405,34 +442,53 @@ class ChargeService : Service() {
     // ------------------------------------------------------------------
 
     private fun handleForegroundChanged(pkg: String?) {
+        // Opening this app itself changes nothing at all: keep the current
+        // session, the bubble and the bypass state exactly as they are.
+        if (pkg == packageName) return
         scope.launch {
+            if (pkg != lastForegroundPkg) {
+                EventLog.log("Foreground: ${pkg ?: "(none)"}")
+            }
             lastForegroundPkg = pkg
-            val cleanPkg = pkg?.takeIf { it != packageName }
-            val inSession = cleanPkg != null && cleanPkg in selectedApps
+            val inSession = pkg != null && pkg in selectedApps
             val previous = sessionPkg
 
             when {
                 inSession && previous == null -> {
-                    sessionPkg = cleanPkg
+                    endSessionJob?.cancel()
+                    endSessionJob = null
+                    sessionPkg = pkg
                     hiddenThisSession = false
+                    EventLog.log("Session start: $pkg")
                     onSessionStart()
                 }
-                inSession && previous != cleanPkg -> {
+                inSession && previous != pkg -> {
                     // Switching between two toggled apps: keep bypass, move the bubble.
-                    sessionPkg = cleanPkg
+                    endSessionJob?.cancel()
+                    endSessionJob = null
+                    sessionPkg = pkg
                     hiddenThisSession = false
+                    EventLog.log("Session start: $pkg (was $previous)")
                     if (autoStartBypass && !bypassRequested && !safetyLockout &&
                         ChargeState.chargerConnected.value
                     ) {
                         bypassRequested = true
                         ChargeState.setBypassRequested(true)
-                        writeBypassValue()
+                        if (writeBypassValue()) {
+                            EventLog.log("Bypass ON (auto start)")
+                        }
                     }
                 }
+                inSession && previous == pkg -> {
+                    // The toggled app came back within the debounce window:
+                    // cancel the pending session end.
+                    endSessionJob?.cancel()
+                    endSessionJob = null
+                }
                 !inSession && previous != null -> {
-                    sessionPkg = null
-                    hiddenThisSession = false
-                    onSessionEnd()
+                    // 2 s debounce before ending the session; cancelled when a
+                    // toggled app comes back in time.
+                    scheduleSessionEnd()
                 }
             }
             ChargeState.setForegroundApp(sessionPkg)
@@ -442,25 +498,39 @@ class ChargeService : Service() {
         }
     }
 
+    private fun scheduleSessionEnd() {
+        endSessionJob?.cancel()
+        endSessionJob = scope.launch {
+            delay(SESSION_END_DEBOUNCE_MS)
+            val pkg = sessionPkg
+            sessionPkg = null
+            hiddenThisSession = false
+            EventLog.log("Session end: ${pkg ?: "(unknown)"}")
+            if (bypassRequested) {
+                EventLog.log("Bypass OFF (app closed)")
+                bypassRequested = false
+                ChargeState.setBypassRequested(false)
+                restoreNormal("app closed")
+            }
+            bubbleManager.hide()
+            ChargeState.setBubbleVisible(false)
+            ChargeState.setForegroundApp(null)
+            updateBubble()
+            pushBubbleState()
+            updateNotification()
+            checkKeepAlive()
+        }
+    }
+
     private suspend fun onSessionStart() {
         // "Start bypass automatically when the app opens" (if the setting is on).
         if (autoStartBypass && !safetyLockout && ChargeState.chargerConnected.value) {
             bypassRequested = true
             ChargeState.setBypassRequested(true)
-            writeBypassValue()
+            if (writeBypassValue()) {
+                EventLog.log("Bypass ON (auto start)")
+            }
         }
-    }
-
-    private suspend fun onSessionEnd() {
-        // SAFETY: when the monitored app closes, restore NORMAL.
-        if (bypassRequested) {
-            bypassRequested = false
-            ChargeState.setBypassRequested(false)
-            restoreNormal()
-        }
-        bubbleManager.hide()
-        ChargeState.setBubbleVisible(false)
-        checkKeepAlive()
     }
 
     fun handlePowerChanged(connected: Boolean) {
@@ -468,9 +538,12 @@ class ChargeService : Service() {
             ChargeState.setChargerConnected(connected)
             if (!connected) {
                 // SAFETY: restore NORMAL when the charger unplugs.
+                if (bypassRequested) {
+                    EventLog.log("Bypass OFF (charger unplugged)")
+                }
                 bypassRequested = false
                 ChargeState.setBypassRequested(false)
-                restoreNormal()
+                restoreNormal("charger unplugged")
                 hiddenThisSession = false
                 bubbleManager.hide()
                 ChargeState.setBubbleVisible(false)
@@ -480,7 +553,9 @@ class ChargeService : Service() {
                 if (pkg != null && autoStartBypass && !safetyLockout && !bypassRequested) {
                     bypassRequested = true
                     ChargeState.setBypassRequested(true)
-                    writeBypassValue()
+                    if (writeBypassValue()) {
+                        EventLog.log("Bypass ON (auto start)")
+                    }
                 }
                 updateBubble()
             }
@@ -583,7 +658,7 @@ class ChargeService : Service() {
     private suspend fun shutdown() {
         bypassRequested = false
         ChargeState.setBypassRequested(false)
-        restoreNormal()
+        restoreNormal("shutdown")
         bubbleManager.hide()
         ChargeState.setBubbleVisible(false)
         stopSelf()
@@ -591,6 +666,9 @@ class ChargeService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 1001
+        private const val FAST_REFRESH_MS = 2_000L
+        private const val SLOW_REFRESH_MS = 10_000L
+        private const val SESSION_END_DEBOUNCE_MS = 2_000L
 
         const val ACTION_START = "com.chargeseparation.action.START"
         const val ACTION_STOP = "com.chargeseparation.action.STOP"

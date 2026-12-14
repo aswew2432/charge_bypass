@@ -51,6 +51,10 @@ object ChargeState {
     private val _bubbleVisible = MutableStateFlow(false)
     val bubbleVisible: StateFlow<Boolean> = _bubbleVisible.asStateFlow()
 
+    /** True while the main screen is visible (drives the 2 s/10 s refresh rate). */
+    private val _mainScreenVisible = MutableStateFlow(false)
+    val mainScreenVisible: StateFlow<Boolean> = _mainScreenVisible.asStateFlow()
+
     // ---- internal setters used by the service ----
 
     internal fun setServiceRunning(value: Boolean) {
@@ -99,5 +103,9 @@ object ChargeState {
 
     internal fun setBubbleVisible(value: Boolean) {
         _bubbleVisible.value = value
+    }
+
+    internal fun setMainScreenVisible(value: Boolean) {
+        _mainScreenVisible.value = value
     }
 }

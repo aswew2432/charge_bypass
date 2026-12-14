@@ -11,6 +11,7 @@ import com.chargeseparation.root.ChargeController
 import com.chargeseparation.root.RootStatus
 import com.chargeseparation.service.ChargeService
 import com.chargeseparation.service.ChargeState
+import com.chargeseparation.service.EventLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -131,7 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Refreshes the status values shown on the main screen (used while the service is idle). */
     fun refreshNow() {
         viewModelScope.launch {
-            // Sticky battery broadcast first (works without root).
+            // Sticky battery broadcast first (no root): charger state, level, temperature.
             try {
                 val sticky = getApplication<Application>()
                     .registerReceiver(null, IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
@@ -145,18 +146,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (temp != Int.MIN_VALUE) {
                         ChargeState.setTemperatureC(temp / 10f)
                     }
+                    val plugged = sticky.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1)
+                    if (plugged >= 0) {
+                        ChargeState.setChargerConnected(plugged != 0)
+                    }
                 }
             } catch (t: Throwable) {
                 // ignore
             }
-            // Then the sysfs snapshot (charger online, status, current).
+            // One root call for the sysfs status values. A failed read never
+            // clears the last known good charger/status values.
             val snapshot = withContext(Dispatchers.IO) { ChargeController.readSnapshot() }
-            ChargeState.setChargerConnected(snapshot.chargerOnline)
-            ChargeState.setBatteryStatus(snapshot.batteryStatus)
-            snapshot.currentUa?.let { ChargeState.setCurrentMa(it / 1000f) }
-            snapshot.capacity?.let { ChargeState.setBatteryLevel(it) }
-            snapshot.temperatureTenthsC?.let { ChargeState.setTemperatureC(it / 10f) }
-            ChargeState.setBypassActive(snapshot.isBypassObserved)
+            if (snapshot.readOk) {
+                snapshot.batteryStatus?.let { ChargeState.setBatteryStatus(it) }
+                snapshot.currentUa?.let { ChargeState.setCurrentMa(it / 1000f) }
+                if (snapshot.usbOnline == true || snapshot.pcPortOnline == true) {
+                    ChargeState.setChargerConnected(true)
+                }
+            }
+            ChargeState.setBypassActive(
+                ChargeState.chargerConnected.value &&
+                    ChargeState.batteryStatus.value.equals("Not charging", ignoreCase = true)
+            )
         }
     }
 
@@ -262,6 +273,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ChargeController.writeNode(path, bypass)
             }
             if (!wrote) {
+                EventLog.log("Root write failed: echo $bypass > $path")
                 _testState.value = TestUiState.Done(
                     "Root write failed. Grant root to this app in your root manager."
                 )
@@ -273,18 +285,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val snapshot = withContext(Dispatchers.IO) { ChargeController.readSnapshot() }
                 _testState.value = TestUiState.Running(
                     secondsLeft = seconds,
-                    status = snapshot.batteryStatus,
+                    status = snapshot.batteryStatus ?: "Unknown",
                     current = snapshot.currentUa?.let { "%.0f mA".format(it / 1000f) } ?: "n/a"
                 )
             }
 
-            withContext(Dispatchers.IO) {
+            val restored = withContext(Dispatchers.IO) {
                 ChargeController.writeNode(path, normal)
+            }
+            if (!restored) {
+                EventLog.log("Root write failed: echo $normal > $path")
             }
             delay(500)
             val after = withContext(Dispatchers.IO) { ChargeController.readSnapshot() }
             _testState.value = TestUiState.Done(
-                "Restored. status=${after.batteryStatus}, current=${
+                "Restored. status=${after.batteryStatus ?: "Unknown"}, current=${
                     after.currentUa?.let { "%.0f mA".format(it / 1000f) } ?: "n/a"
                 }"
             )

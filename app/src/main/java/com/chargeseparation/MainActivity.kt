@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
+import com.chargeseparation.service.ChargeState
 import com.chargeseparation.ui.AppsScreen
 import com.chargeseparation.ui.MainScreen
 import com.chargeseparation.ui.theme.ChargeSeparationTheme
@@ -71,6 +72,16 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.onActivityResumed()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ChargeState.setMainScreenVisible(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        ChargeState.setMainScreenVisible(false)
     }
 
     private fun openOverlaySettings() {
