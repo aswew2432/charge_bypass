@@ -9,7 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.chargeseparation.panel.CornerSide
+import com.chargeseparation.panel.HandleSide
 import com.chargeseparation.root.ChargeController
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -32,16 +32,17 @@ class SettingsRepository private constructor(context: Context) {
     val valueBypass: Flow<String> = dataStore.data.map { it[KEY_VALUE_BYPASS] ?: ChargeController.DEFAULT_VALUE_BYPASS }
     val valueNormal: Flow<String> = dataStore.data.map { it[KEY_VALUE_NORMAL] ?: ChargeController.DEFAULT_VALUE_NORMAL }
 
-    // ---- swipe panel (Game Space style corner handles) ----
+    // ---- swipe panel (Game Space style side handles) ----
     val swipePanelEnabled: Flow<Boolean> = dataStore.data.map { it[KEY_SWIPE_PANEL_ENABLED] ?: true }
-    val cornerSizeDp: Flow<Int> = dataStore.data.map { it[KEY_CORNER_SIZE_DP] ?: 40 }
-    val cornerSide: Flow<CornerSide> = dataStore.data.map {
-        when (it[KEY_CORNER_SIDE]) {
-            "LEFT" -> CornerSide.LEFT
-            "RIGHT" -> CornerSide.RIGHT
-            else -> CornerSide.BOTH
+    val handleSizeDp: Flow<Int> = dataStore.data.map { it[KEY_HANDLE_SIZE_DP] ?: 40 }
+    val handleSide: Flow<HandleSide> = dataStore.data.map {
+        when (it[KEY_HANDLE_SIDE]) {
+            "LEFT" -> HandleSide.LEFT
+            "RIGHT" -> HandleSide.RIGHT
+            else -> HandleSide.BOTH
         }
     }
+    val handlePositionPct: Flow<Int> = dataStore.data.map { it[KEY_HANDLE_POSITION_PCT] ?: 50 }
     val showBubbleOnBypassChange: Flow<Boolean> =
         dataStore.data.map { it[KEY_SHOW_BUBBLE] ?: true }
 
@@ -80,18 +81,22 @@ class SettingsRepository private constructor(context: Context) {
         }
     }
 
-    // ---- swipe panel (Game Space style corner handles) ----
+    // ---- swipe panel (Game Space style side handles) ----
 
     suspend fun setSwipePanelEnabled(value: Boolean) {
         dataStore.edit { it[KEY_SWIPE_PANEL_ENABLED] = value }
     }
 
-    suspend fun setCornerSizeDp(value: Int) {
-        dataStore.edit { it[KEY_CORNER_SIZE_DP] = value.coerceIn(24, 64) }
+    suspend fun setHandleSizeDp(value: Int) {
+        dataStore.edit { it[KEY_HANDLE_SIZE_DP] = value.coerceIn(24, 64) }
     }
 
-    suspend fun setCornerSide(value: CornerSide) {
-        dataStore.edit { it[KEY_CORNER_SIDE] = value.name }
+    suspend fun setHandleSide(value: HandleSide) {
+        dataStore.edit { it[KEY_HANDLE_SIDE] = value.name }
+    }
+
+    suspend fun setHandlePositionPct(value: Int) {
+        dataStore.edit { it[KEY_HANDLE_POSITION_PCT] = value.coerceIn(20, 80) }
     }
 
     suspend fun setShowBubbleOnBypassChange(value: Boolean) {
@@ -106,8 +111,9 @@ class SettingsRepository private constructor(context: Context) {
         private val KEY_VALUE_BYPASS = stringPreferencesKey("value_bypass")
         private val KEY_VALUE_NORMAL = stringPreferencesKey("value_normal")
         private val KEY_SWIPE_PANEL_ENABLED = booleanPreferencesKey("swipe_panel_enabled")
-        private val KEY_CORNER_SIZE_DP = intPreferencesKey("corner_size_dp")
-        private val KEY_CORNER_SIDE = stringPreferencesKey("corner_side")
+        private val KEY_HANDLE_SIZE_DP = intPreferencesKey("handle_size_dp")
+        private val KEY_HANDLE_SIDE = stringPreferencesKey("handle_side")
+        private val KEY_HANDLE_POSITION_PCT = intPreferencesKey("handle_position_pct")
         private val KEY_SHOW_BUBBLE = booleanPreferencesKey("show_banner_on_bypass_change")
 
         @Volatile

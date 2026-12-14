@@ -51,7 +51,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
-import com.chargeseparation.panel.CornerSide
+import com.chargeseparation.panel.HandleSide
 import com.chargeseparation.root.RootStatus
 import com.chargeseparation.service.ChargeState
 import com.chargeseparation.service.EventLog
@@ -90,8 +90,9 @@ fun MainScreen(
 
     // Swipe panel settings.
     val swipePanelEnabled by viewModel.swipePanelEnabled.collectAsState()
-    val cornerSize by viewModel.cornerSizeDp.collectAsState()
-    val cornerSide by viewModel.cornerSide.collectAsState()
+    val handleSize by viewModel.handleSizeDp.collectAsState()
+    val handleSide by viewModel.handleSide.collectAsState()
+    val handlePosition by viewModel.handlePositionPct.collectAsState()
     val showBubble by viewModel.showBubbleOnBypassChange.collectAsState()
 
     Column(
@@ -214,7 +215,7 @@ fun MainScreen(
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Off: swipe in from a corner and tap the card to start",
+                            "Off: swipe in from the side and tap the card to start",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -340,7 +341,8 @@ fun MainScreen(
         }
 
         // ---- Swipe panel settings ----
-        var sizeDraft by remember(cornerSize) { mutableStateOf(cornerSize.toFloat()) }
+        var sizeDraft by remember(handleSize) { mutableStateOf(handleSize.toFloat()) }
+        var positionDraft by remember(handlePosition) { mutableStateOf(handlePosition.toFloat()) }
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             shape = RoundedCornerShape(16.dp)
@@ -348,8 +350,8 @@ fun MainScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Swipe panel", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Small corner handles while a toggled app is in front — " +
-                        "swipe inward from a top corner to open the status panel.",
+                    "Small side handles while a toggled app is in front — " +
+                        "swipe inward from the side to open the status panel.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -368,38 +370,51 @@ fun MainScreen(
                     )
                 }
                 Text(
-                    "Corner size: ${sizeDraft.toInt()} dp",
+                    "Handle size: ${sizeDraft.toInt()} dp",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Slider(
                     value = sizeDraft,
                     onValueChange = { sizeDraft = it },
                     onValueChangeFinished = {
-                        viewModel.setCornerSizeDp(sizeDraft.toInt())
+                        viewModel.setHandleSizeDp(sizeDraft.toInt())
                     },
                     valueRange = 24f..64f,
                     steps = 39
                 )
-                Text("Corners", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Which top corners show the handle.",
+                    "Handle position: ${positionDraft.toInt()}% down the side",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Slider(
+                    value = positionDraft,
+                    onValueChange = { positionDraft = it },
+                    onValueChangeFinished = {
+                        viewModel.setHandlePositionPct(positionDraft.toInt())
+                    },
+                    valueRange = 20f..80f,
+                    steps = 60
+                )
+                Text("Sides", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Which side(s) show the handle.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
-                        selected = cornerSide == CornerSide.BOTH,
-                        onClick = { viewModel.setCornerSide(CornerSide.BOTH) },
+                        selected = handleSide == HandleSide.BOTH,
+                        onClick = { viewModel.setHandleSide(HandleSide.BOTH) },
                         label = { Text("Both") }
                     )
                     FilterChip(
-                        selected = cornerSide == CornerSide.LEFT,
-                        onClick = { viewModel.setCornerSide(CornerSide.LEFT) },
+                        selected = handleSide == HandleSide.LEFT,
+                        onClick = { viewModel.setHandleSide(HandleSide.LEFT) },
                         label = { Text("Left") }
                     )
                     FilterChip(
-                        selected = cornerSide == CornerSide.RIGHT,
-                        onClick = { viewModel.setCornerSide(CornerSide.RIGHT) },
+                        selected = handleSide == HandleSide.RIGHT,
+                        onClick = { viewModel.setHandleSide(HandleSide.RIGHT) },
                         label = { Text("Right") }
                     )
                 }

@@ -9,21 +9,21 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
-import kotlin.math.hypot
 
 /**
- * Small visible handle in a top screen corner (Game Space style).
+ * Small visible handle on a screen side edge (Game Space style).
  *
- * The handle is a translucent pill at the top edge next to the corner. The
- * whole corner zone listens for exactly one gesture: a swipe INWARD
- * (diagonally into the screen) of at least 48 dp (distance check, with a
- * velocity check for fast flicks). A plain tap or a short swipe does nothing,
- * so the handle blocks almost no game touches.
+ * The handle is a translucent pill centred in a comfortable touch zone on the
+ * left or right edge, at the height chosen by the user's "Handle position"
+ * setting. The zone listens for exactly one gesture: a swipe INWARD
+ * (horizontally into the screen) of at least 48 dp (distance check, with a
+ * velocity check for fast flicks). A plain tap, a short swipe or a vertical
+ * drag does nothing, so the handle blocks almost no game touches.
  */
-class CornerHandleView(
+class SideHandleView(
     context: Context,
     private val edge: PanelEdge,
-    cornerSizeDp: Int,
+    handleSizeDp: Int,
     private val onSwipeIn: () -> Unit
 ) : View(context) {
 
@@ -31,13 +31,12 @@ class CornerHandleView(
     private val swipeMinPx = 48f * density
     private val minFlingPxPerSec = 1000f * density
 
-    private val handleWidthPx = cornerSizeDp.coerceIn(24, 64) * density
+    private val handleWidthPx = handleSizeDp.coerceIn(24, 64) * density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(64, 255, 255, 255)
     }
 
     private var downRawX = 0f
-    private var downRawY = 0f
     private var triggered = false
     private var velocityTracker: VelocityTracker? = null
 
@@ -49,28 +48,25 @@ class CornerHandleView(
 
     override fun onDraw(canvas: Canvas) {
         val h = HANDLE_HEIGHT_DP * density
-        val marginX = HANDLE_MARGIN_DP * density
-        val top = HANDLE_TOP_DP * density
-        val rect = when (edge) {
-            PanelEdge.LEFT -> RectF(marginX, top, marginX + handleWidthPx, top + h)
-            PanelEdge.RIGHT ->
-                RectF(width - marginX - handleWidthPx, top, width - marginX, top + h)
-        }
+        val left = (width - handleWidthPx) / 2f
+        val top = (height - h) / 2f
+        val rect = RectF(left, top, left + handleWidthPx, top + h)
         canvas.drawRoundRect(rect, h / 2f, h / 2f, paint)
     }
 
-    /** Straight-line distance of the finger from the touch-down point, in px. */
-    private fun distPx(event: MotionEvent): Float =
-        hypot(event.rawX - downRawX, event.rawY - downRawY)
+    /** Horizontal movement of the finger pointing into the screen, in px. */
+    private fun inwardDxPx(event: MotionEvent): Float = when (edge) {
+        PanelEdge.LEFT -> event.rawX - downRawX
+        PanelEdge.RIGHT -> downRawX - event.rawX
+    }
 
-    /** Velocity component pointing into the screen from this corner, in px/s. */
+    /** Velocity component pointing into the screen from this side, in px/s. */
     private fun inwardVelocity(tracker: VelocityTracker): Float {
         tracker.computeCurrentVelocity(1000)
-        val (ix, iy) = when (edge) {
-            PanelEdge.LEFT -> 0.7071f to 0.7071f
-            PanelEdge.RIGHT -> -0.7071f to 0.7071f
+        return when (edge) {
+            PanelEdge.LEFT -> tracker.xVelocity
+            PanelEdge.RIGHT -> -tracker.xVelocity
         }
-        return tracker.xVelocity * ix + tracker.yVelocity * iy
     }
 
     private fun trigger() {
@@ -84,7 +80,6 @@ class CornerHandleView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downRawX = event.rawX
-                downRawY = event.rawY
                 triggered = false
                 velocityTracker?.recycle()
                 velocityTracker = VelocityTracker.obtain()
@@ -93,7 +88,7 @@ class CornerHandleView(
             }
             MotionEvent.ACTION_MOVE -> {
                 velocityTracker?.addMovement(event)
-                if (!triggered && distPx(event) >= swipeMinPx) {
+                if (!triggered && inwardDxPx(event) >= swipeMinPx) {
                     trigger()
                 }
                 return true
@@ -103,11 +98,11 @@ class CornerHandleView(
                 val tracker = velocityTracker
                 val inwardVelocity = tracker?.let { inwardVelocity(it) } ?: 0f
                 if (!triggered) {
-                    val dist = distPx(event)
+                    val dx = inwardDxPx(event)
                     // Distance check, or a fast inward flick covering at least
                     // half the distance (velocity check).
-                    if (dist >= swipeMinPx ||
-                        (dist >= swipeMinPx / 2f && inwardVelocity >= minFlingPxPerSec)
+                    if (dx >= swipeMinPx ||
+                        (dx >= swipeMinPx / 2f && inwardVelocity >= minFlingPxPerSec)
                     ) {
                         trigger()
                     }
@@ -127,7 +122,5 @@ class CornerHandleView(
 
     companion object {
         private const val HANDLE_HEIGHT_DP = 9f
-        private const val HANDLE_TOP_DP = 5f
-        private const val HANDLE_MARGIN_DP = 8f
     }
 }

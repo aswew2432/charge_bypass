@@ -21,13 +21,13 @@ the battery (less heat while gaming).
   and a "games only" filter. Only toggled apps get the swipe panel and
   automatic bypass.
 - **Swipe panel** (like Red Magic Game Space) — while a toggled app is in the
-  foreground, a small visible handle sits in the top screen corner(s)
+  foreground, a small visible handle sits on the side edge(s) of the screen
   (TYPE_APPLICATION_OVERLAY, FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL |
-  FLAG_LAYOUT_IN_SCREEN): a translucent pill at the top edge next to the
-  corner, size adjustable 24–64 dp ("Corner size"), both top corners by
-  default ("Corners": Both / Left / Right). Swipe inward at least 48 dp from
-  the corner to open the status card (a plain tap or short swipe does
-  nothing):
+  FLAG_LAYOUT_IN_SCREEN): a translucent pill on the side, size adjustable
+  24–64 dp ("Handle size"), height adjustable 20–80 % down the side ("Handle
+  position", 50 = middle), both sides by default ("Sides": Both / Left /
+  Right). Swipe inward at least 48 dp from the side to open the status card
+  (a plain tap, short swipe or vertical drag does nothing):
   - a rounded 220×72 dp card with a bolt icon and large text — green
     (`#2E7D32`) "Charge Separation ON" / red (`#C62828`) "Charge Separation
     OFF" (red card plus "Battery low" / "Too hot" while a safety limit forces
@@ -44,7 +44,7 @@ the battery (less heat while gaming).
     with a charger online) combined with the requested state, and all overlay
     views are removed when the session ends or the service stops.
 - **Auto mode** — foreground service with UsageStatsManager: when a toggled app
-  is in front and a charger is connected, the corner handles appear (and
+  is in front and a charger is connected, the side handles appear (and
   bypass starts if "Start bypass automatically when the app opens" is on).
   When the app closes or the charger unplugs, the handles disappear and
   NORMAL is restored.
@@ -52,9 +52,9 @@ the battery (less heat while gaming).
   and a "Bypass active" chip (status `Not charging` while `usb/online` is `1`).
 - **Settings** — editable node path and values plus a Test button that runs
   bypass for 10 seconds, shows status and `current_now`, then restores normal.
-  Swipe-panel options: "Enable swipe panel" switch, "Corner size" slider
-  (24–64 dp), "Corners" (Both / Left / Right) and "Show bubble when bypass
-  changes" switch.
+  Swipe-panel options: "Enable swipe panel" switch, "Handle size" slider
+  (24–64 dp), "Handle position" slider (20–80 % down the side), "Sides"
+  (Both / Left / Right) and "Show bubble when bypass changes" switch.
 - **Log** — collapsible list of the last 50 engine events (foreground changes,
   session start/end, bypass ON/OFF with the reason, root write failures,
   restoreNormal calls) with a *Copy log* button.

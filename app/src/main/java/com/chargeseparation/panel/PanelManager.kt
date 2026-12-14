@@ -18,7 +18,7 @@ import android.view.animation.DecelerateInterpolator
 /**
  * Owns the swipe-panel overlay windows (Game Space style):
  *
- *  - one small visible corner handle per enabled top corner
+ *  - one small visible side handle per enabled side
  *    (TYPE_APPLICATION_OVERLAY, FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL |
  *    FLAG_LAYOUT_IN_SCREEN) - recreated when the screen rotates,
  *  - the status card window, which slides in from the swiped side (about
@@ -41,8 +41,9 @@ class PanelManager(
     /** Live configuration pushed by the service from the DataStore settings. */
     data class PanelConfig(
         val enabled: Boolean = true,
-        val cornerSizeDp: Int = 40,
-        val cornerSide: CornerSide = CornerSide.BOTH,
+        val handleSizeDp: Int = 40,
+        val handleSide: HandleSide = HandleSide.BOTH,
+        val handlePositionPct: Int = 50,
         val bubbleEnabled: Boolean = true
     )
 
@@ -54,7 +55,7 @@ class PanelManager(
     private var latestState = PanelCardState()
 
     private var handlesWanted = false
-    private val handleViews = ArrayList<CornerHandleView>()
+    private val handleViews = ArrayList<SideHandleView>()
 
     private var panelView: PanelCardView? = null
     private var panelParams: WindowManager.LayoutParams? = null
@@ -133,7 +134,7 @@ class PanelManager(
         }
     }
 
-    /** Show/hide the corner handles (session active). */
+    /** Show/hide the side handles (session active). */
     fun setHandlesVisible(visible: Boolean) {
         mainHandler.post {
             handlesWanted = visible
@@ -181,7 +182,7 @@ class PanelManager(
     }
 
     // ------------------------------------------------------------------
-    // Corner handles
+    // Side handles
     // ------------------------------------------------------------------
 
     private fun createHandles() {
@@ -189,13 +190,17 @@ class PanelManager(
         if (!handlesWanted || !config.enabled) return
         val bounds = screenBounds()
         val insets = cutoutInsets()
-        val size = config.cornerSizeDp.coerceIn(24, 64)
+        val size = config.handleSizeDp.coerceIn(24, 64)
         val width = dp(size + 24) // comfortable swipe zone
         val height = dp(maxOf(size + 24, 52))
         val wantLeft =
-            config.cornerSide == CornerSide.BOTH || config.cornerSide == CornerSide.LEFT
+            config.handleSide == HandleSide.BOTH || config.handleSide == HandleSide.LEFT
         val wantRight =
-            config.cornerSide == CornerSide.BOTH || config.cornerSide == CornerSide.RIGHT
+            config.handleSide == HandleSide.BOTH || config.handleSide == HandleSide.RIGHT
+        // Handle position: how far down the side the handle sits (20..80 % of
+        // the screen height, user adjustable; 50 = middle of the side).
+        val y = bounds.top + (bounds.height() - height) *
+            config.handlePositionPct.coerceIn(20, 80) / 100
 
         if (wantLeft) {
             addHandle(
@@ -203,7 +208,7 @@ class PanelManager(
                 width = width,
                 height = height,
                 x = bounds.left + insets.left,
-                y = bounds.top + insets.top
+                y = y
             )
         }
         if (wantRight) {
@@ -212,14 +217,14 @@ class PanelManager(
                 width = width,
                 height = height,
                 x = bounds.right - insets.right - width,
-                y = bounds.top + insets.top
+                y = y
             )
         }
         anyVisible = handleViews.isNotEmpty() || panelView != null
     }
 
     private fun addHandle(edge: PanelEdge, width: Int, height: Int, x: Int, y: Int) {
-        val view = CornerHandleView(appContext, edge, config.cornerSizeDp.coerceIn(24, 64)) {
+        val view = SideHandleView(appContext, edge, config.handleSizeDp.coerceIn(24, 64)) {
             openFromEdge(edge)
         }
         val params = overlayParams(width, height, x, y)

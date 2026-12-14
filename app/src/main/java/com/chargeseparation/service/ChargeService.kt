@@ -20,7 +20,7 @@ import com.chargeseparation.data.SettingsRepository
 import com.chargeseparation.panel.PanelCardState
 import com.chargeseparation.panel.PanelListener
 import com.chargeseparation.panel.PanelManager
-import com.chargeseparation.panel.CornerSide
+import com.chargeseparation.panel.HandleSide
 import com.chargeseparation.root.ChargeController
 import com.chargeseparation.root.RootStatus
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +39,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Foreground service that drives the whole engine:
  *
- *  - auto mode: shows the swipe-panel corner handles while a toggled app is in
+ *  - auto mode: shows the swipe-panel side handles while a toggled app is in
  *    front, starts bypass automatically when it opens (if the setting is on)
  *  - manual bypass via notification action / main screen / panel card
  *  - SAFETY: restores NORMAL when the service stops, the charger unplugs, a
@@ -62,9 +62,10 @@ class ChargeService : Service() {
     @Volatile private var valueBypass = ChargeController.DEFAULT_VALUE_BYPASS
     @Volatile private var valueNormal = ChargeController.DEFAULT_VALUE_NORMAL
     @Volatile private var swipePanelEnabled = true
-    @Volatile private var cornerSizeDp = 40
-    @Volatile private var cornerSide = CornerSide.BOTH
-    @Volatile private var bannerEnabled = true
+    @Volatile private var handleSizeDp = 40
+    @Volatile private var handleSide = HandleSide.BOTH
+    @Volatile private var handlePositionPct = 50
+    @Volatile private var bubbleEnabled = true
 
     // ---- engine state ----
     @Volatile private var bypassRequested = false
@@ -301,20 +302,26 @@ class ChargeService : Service() {
             }
         }
         scope.launch {
-            settings.cornerSizeDp.collectLatest {
-                cornerSizeDp = it
+            settings.handleSizeDp.collectLatest {
+                handleSizeDp = it
                 pushPanelConfig()
             }
         }
         scope.launch {
-            settings.cornerSide.collectLatest {
-                cornerSide = it
+            settings.handleSide.collectLatest {
+                handleSide = it
+                pushPanelConfig()
+            }
+        }
+        scope.launch {
+            settings.handlePositionPct.collectLatest {
+                handlePositionPct = it
                 pushPanelConfig()
             }
         }
         scope.launch {
             settings.showBubbleOnBypassChange.collectLatest {
-                bannerEnabled = it
+                bubbleEnabled = it
                 pushPanelConfig()
             }
         }
@@ -324,9 +331,10 @@ class ChargeService : Service() {
         panelManager.updateConfig(
             PanelManager.PanelConfig(
                 enabled = swipePanelEnabled,
-                cornerSizeDp = cornerSizeDp,
-                cornerSide = cornerSide,
-                bubbleEnabled = bannerEnabled
+                handleSizeDp = handleSizeDp,
+                handleSide = handleSide,
+                handlePositionPct = handlePositionPct,
+                bubbleEnabled = bubbleEnabled
             )
         )
     }
@@ -639,7 +647,7 @@ class ChargeService : Service() {
     // Swipe panel
     // ------------------------------------------------------------------
 
-    /** Show or hide the corner handles (same session logic as before). */
+    /** Show or hide the side handles (same session logic as before). */
     private fun updateOverlay() {
         val visible = masterEnabled && sessionPkg != null &&
             ChargeState.chargerConnected.value && !hiddenThisSession

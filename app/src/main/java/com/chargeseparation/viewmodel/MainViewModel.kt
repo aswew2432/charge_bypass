@@ -50,12 +50,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- swipe panel settings ----
     val swipePanelEnabled: StateFlow<Boolean> =
         settings.swipePanelEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    val cornerSizeDp: StateFlow<Int> =
-        settings.cornerSizeDp.stateIn(viewModelScope, SharingStarted.Eagerly, 40)
-    val cornerSide: StateFlow<com.chargeseparation.panel.CornerSide> =
-        settings.cornerSide.stateIn(
-            viewModelScope, SharingStarted.Eagerly, com.chargeseparation.panel.CornerSide.BOTH
+    val handleSizeDp: StateFlow<Int> =
+        settings.handleSizeDp.stateIn(viewModelScope, SharingStarted.Eagerly, 40)
+    val handleSide: StateFlow<com.chargeseparation.panel.HandleSide> =
+        settings.handleSide.stateIn(
+            viewModelScope, SharingStarted.Eagerly, com.chargeseparation.panel.HandleSide.BOTH
         )
+    val handlePositionPct: StateFlow<Int> =
+        settings.handlePositionPct.stateIn(viewModelScope, SharingStarted.Eagerly, 50)
     val showBubbleOnBypassChange: StateFlow<Boolean> =
         settings.showBubbleOnBypassChange.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
@@ -211,12 +213,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settings.setSwipePanelEnabled(enabled) }
     }
 
-    fun setCornerSizeDp(value: Int) {
-        viewModelScope.launch { settings.setCornerSizeDp(value) }
+    fun setHandleSizeDp(value: Int) {
+        viewModelScope.launch { settings.setHandleSizeDp(value) }
     }
 
-    fun setCornerSide(value: com.chargeseparation.panel.CornerSide) {
-        viewModelScope.launch { settings.setCornerSide(value) }
+    fun setHandleSide(value: com.chargeseparation.panel.HandleSide) {
+        viewModelScope.launch { settings.setHandleSide(value) }
+    }
+
+    fun setHandlePositionPct(value: Int) {
+        viewModelScope.launch { settings.setHandlePositionPct(value) }
     }
 
     fun setShowBubbleOnBypassChange(enabled: Boolean) {
