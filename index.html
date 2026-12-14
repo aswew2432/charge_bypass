@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Charge Separation — charge bypass for rooted Android</title>
+<meta name="description" content="Charge Separation keeps your battery idle while you game. Real charge bypass for rooted phones — swipe status panel, per-app automation and hard safety limits.">
+<meta property="og:title" content="Charge Separation — charge bypass for rooted Android">
+<meta property="og:description" content="Keep the battery cool and healthy while gaming. Root charge bypass with safety limits, automation and a swipe status panel.">
+<meta property="og:image" content="assets/mockup-main.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23101014'/%3E%3Cpath d='M13.5 2 6 13h4.5L10 22l7.5-11H13z' fill='%23E53935'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B0B10; --bg2:#101016; --card:#16161E; --card2:#1B1B24;
+    --line:#26262F; --txt:#F2F2F5; --muted:#A6A6B0;
+    --red:#E53935; --red2:#FF6B5E; --green:#2ECC71; --orange:#FF8A65;
+    --radius:20px;
+    --font:'Manrope',-apple-system,'Segoe UI',Roboto,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,'Cascadia Code',Consolas,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg); color:var(--txt); font-family:var(--font);
+    line-height:1.6; -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  ::selection{background:rgba(229,57,53,.35)}
+  a{color:inherit;text-decoration:none}
+  img{max-width:100%;display:block}
+
+  .container{width:min(1120px,92%);margin:0 auto}
+
+  /* ---------------------------------------------------------- header -- */
+  header{
+    position:sticky;top:0;z-index:50;
+    background:rgba(11,11,16,.78);backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .nav{display:flex;align-items:center;gap:28px;height:68px}
+  .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:17px}
+  .brand .logo{
+    width:36px;height:36px;border-radius:10px;flex:none;
+    background:linear-gradient(135deg,#2A1214,#101014);
+    border:1px solid #3A2226;display:grid;place-items:center;
+  }
+  .nav-links{display:flex;gap:26px;margin-left:auto;font-size:14.5px;font-weight:500;color:var(--muted)}
+  .nav-links a{transition:color .2s}
+  .nav-links a:hover{color:var(--txt)}
+  .gh-btn{
+    display:inline-flex;align-items:center;gap:8px;
+    border:1px solid var(--line);border-radius:999px;padding:8px 18px;
+    font-size:14px;font-weight:700;transition:border-color .2s,background .2s;
+  }
+  .gh-btn:hover{border-color:#3B3B48;background:var(--card)}
+
+  /* ------------------------------------------------------------- hero -- */
+  .hero{position:relative;padding:88px 0 72px;overflow:hidden}
+  .hero::before,.hero::after{content:"";position:absolute;border-radius:50%;filter:blur(90px);pointer-events:none}
+  .hero::before{width:560px;height:560px;top:-220px;left:-160px;background:rgba(229,57,53,.13)}
+  .hero::after{width:520px;height:520px;bottom:-260px;right:-140px;background:rgba(46,204,113,.10)}
+  .hero-grid{
+    position:relative;display:grid;grid-template-columns:1.08fr .92fr;
+    gap:56px;align-items:center;
+  }
+  .badges{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:26px}
+  .badge{
+    font-size:12.5px;font-weight:700;letter-spacing:.04em;
+    border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--muted);
+    background:rgba(22,22,30,.6);
+  }
+  .badge b{color:var(--txt);font-weight:800}
+  .badge.red{border-color:rgba(229,57,53,.4);color:#FF8A82}
+  h1{
+    font-size:clamp(40px,5.2vw,62px);line-height:1.06;font-weight:800;
+    letter-spacing:-.02em;margin-bottom:22px;
+  }
+  h1 .grad{
+    background:linear-gradient(92deg,var(--red),var(--orange) 60%,var(--green));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .lead{font-size:19px;color:var(--muted);max-width:52ch;margin-bottom:34px}
+  .lead b{color:var(--txt);font-weight:700}
+  .cta-row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+  .btn{
+    display:inline-flex;align-items:center;gap:10px;border-radius:999px;
+    padding:15px 28px;font-size:15.5px;font-weight:800;cursor:pointer;
+    transition:transform .2s,box-shadow .2s,border-color .2s,background .2s;
+    border:1px solid transparent;
+  }
+  .btn-primary{
+    background:linear-gradient(135deg,var(--red),var(--red2));color:#fff;
+    box-shadow:0 12px 34px rgba(229,57,53,.35);
+  }
+  .btn-primary:hover{transform:translateY(-2px);box-shadow:0 18px 44px rgba(229,57,53,.45)}
+  .btn-ghost{border-color:var(--line);color:var(--txt);background:rgba(22,22,30,.5)}
+  .btn-ghost:hover{border-color:#3B3B48;background:var(--card);transform:translateY(-2px)}
+  .hero-note{margin-top:18px;font-size:13px;color:var(--muted)}
+  .hero-note code{font-family:var(--mono);font-size:12px;color:#8CE8B0}
+
+  .hero-visual{position:relative;display:flex;justify-content:center}
+  .hero-visual .glow{
+    position:absolute;inset:8% 12%;border-radius:40px;
+    background:radial-gradient(closest-side,rgba(229,57,53,.22),transparent 72%);
+    filter:blur(28px);
+  }
+  .hero-visual img{
+    position:relative;width:min(360px,86%);border-radius:34px;
+    filter:drop-shadow(0 34px 70px rgba(0,0,0,.55));
+    animation:float 7s ease-in-out infinite;
+  }
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+
+  /* --------------------------------------------------------- sections -- */
+  section{padding:84px 0;position:relative}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:12.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--red);margin-bottom:14px;
+  }
+  .eyebrow::before{content:"";width:22px;height:2px;border-radius:2px;background:var(--red)}
+  h2{font-size:clamp(28px,3.4vw,40px);line-height:1.12;font-weight:800;letter-spacing:-.015em;margin-bottom:14px}
+  .section-lead{color:var(--muted);font-size:17px;max-width:62ch}
+  .section-head{margin-bottom:48px}
+
+  /* ---------------------------------------------------------- features -- */
+  .features{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .feature{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:28px;transition:transform .25s,border-color .25s;
+  }
+  .feature:hover{transform:translateY(-5px);border-color:#34343F}
+  .feature .ficon{
+    width:46px;height:46px;border-radius:13px;display:grid;place-items:center;
+    margin-bottom:18px;
+  }
+  .feature h3{font-size:17.5px;font-weight:800;margin-bottom:8px}
+  .feature p{font-size:14.5px;color:var(--muted)}
+  .ficon.red{background:rgba(229,57,53,.14);color:#FF7A72}
+  .ficon.green{background:rgba(46,204,113,.13);color:#5FE29B}
+  .ficon.orange{background:rgba(255,138,101,.13);color:var(--orange)}
+
+  /* --------------------------------------------------------- showcase -- */
+  .showcase-grid{display:grid;grid-template-columns:1fr 380px;gap:64px;align-items:start}
+  .callouts{position:sticky;top:104px;display:flex;flex-direction:column;gap:14px}
+  .callout{
+    display:flex;gap:16px;background:var(--card);border:1px solid var(--line);
+    border-radius:16px;padding:18px 20px;
+  }
+  .callout .num{
+    flex:none;width:30px;height:30px;border-radius:9px;
+    background:rgba(229,57,53,.15);color:#FF8A82;
+    display:grid;place-items:center;font-size:13px;font-weight:800;
+  }
+  .callout h4{font-size:15px;font-weight:800;margin-bottom:3px}
+  .callout p{font-size:13.5px;color:var(--muted);line-height:1.5}
+  .shot-frame{
+    border:1px solid var(--line);border-radius:28px;overflow:hidden;
+    background:var(--bg2);box-shadow:0 30px 80px rgba(0,0,0,.5);
+    position:relative;
+  }
+  .shot-frame::after{
+    content:"";position:absolute;inset:auto 0 0 0;height:110px;pointer-events:none;
+    background:linear-gradient(transparent,rgba(11,11,16,.55));
+  }
+  .shot-frame img{width:100%}
+  .shot-caption{
+    text-align:center;font-size:13px;color:var(--muted);margin-top:18px;
+  }
+
+  /* -------------------------------------------------------------- how -- */
+  .how{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:42px}
+  .step{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:28px;position:relative;overflow:hidden;
+  }
+  .step .snum{
+    position:absolute;top:10px;right:18px;font-size:56px;font-weight:800;
+    color:transparent;-webkit-text-stroke:1px #2E2E38;line-height:1;
+  }
+  .step h3{font-size:17px;font-weight:800;margin-bottom:8px}
+  .step p{font-size:14.5px;color:var(--muted)}
+  .code-card{
+    background:#0E0E14;border:1px solid var(--line);border-radius:16px;
+    padding:22px 26px;font-family:var(--mono);font-size:13.5px;line-height:2;
+    overflow-x:auto;
+  }
+  .code-card .c{color:#6E6E7A}
+  .code-card .g{color:#8CE8B0}
+  .code-card .r{color:#FF8A82}
+  .code-card .p{color:var(--orange)}
+
+  /* ----------------------------------------------------------- safety -- */
+  .safety-card{
+    display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:start;
+    background:linear-gradient(120deg,rgba(229,57,53,.12),rgba(255,82,82,.05) 55%,rgba(22,22,30,.8));
+    border:1px solid rgba(229,57,53,.32);border-radius:var(--radius);padding:32px;
+  }
+  .safety-card .shield{
+    width:52px;height:52px;border-radius:15px;background:rgba(229,57,53,.16);
+    color:#FF8A82;display:grid;place-items:center;
+  }
+  .safety-card h3{font-size:19px;font-weight:800;margin-bottom:10px}
+  .safety-card p{color:#D6B6B4;font-size:15px;margin-bottom:8px}
+  .safety-card p b{color:#FFB3AE}
+  .limit-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
+  .limit{
+    display:inline-flex;align-items:center;gap:9px;font-size:13.5px;font-weight:700;
+    background:rgba(11,11,16,.55);border:1px solid rgba(229,57,53,.28);
+    border-radius:999px;padding:9px 16px;color:#FFB3AE;
+  }
+  .limit .dot{width:8px;height:8px;border-radius:50%;background:var(--red)}
+
+  /* --------------------------------------------------------- download -- */
+  .download-card{
+    position:relative;overflow:hidden;text-align:center;
+    background:radial-gradient(120% 150% at 50% -40%,rgba(229,57,53,.22),transparent 55%),var(--card);
+    border:1px solid var(--line);border-radius:28px;padding:64px 32px;
+  }
+  .download-card .dbolt{
+    width:72px;height:72px;margin:0 auto 22px;border-radius:20px;
+    background:linear-gradient(135deg,var(--red),var(--red2));
+    display:grid;place-items:center;box-shadow:0 16px 40px rgba(229,57,53,.4);
+  }
+  .download-card h2{margin-bottom:10px}
+  .dl-meta{color:var(--muted);font-size:14.5px;margin-bottom:30px}
+  .dl-meta code{font-family:var(--mono);font-size:12.5px;color:#C9C9D2}
+  .dl-notes{margin-top:22px;font-size:12.5px;color:var(--muted)}
+
+  /* ----------------------------------------------------------- footer -- */
+  footer{border-top:1px solid var(--line);padding:40px 0 56px;color:var(--muted);font-size:13.5px}
+  .footer-grid{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between}
+  .footer-links{display:flex;gap:22px;font-weight:600}
+  .footer-links a:hover{color:var(--txt)}
+
+  /* ------------------------------------------------------ animations -- */
+  @keyframes fadeUp{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+  .anim{animation:fadeUp .8s cubic-bezier(.2,.7,.2,1) both}
+  .d1{animation-delay:.08s}.d2{animation-delay:.18s}.d3{animation-delay:.28s}
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none!important;transition:none!important}
+    html{scroll-behavior:auto}
+  }
+
+  /* ------------------------------------------------------- responsive -- */
+  @media (max-width:980px){
+    .hero-grid{grid-template-columns:1fr;gap:48px}
+    .hero-visual{order:-1}
+    .features{grid-template-columns:1fr 1fr}
+    .showcase-grid{grid-template-columns:1fr;gap:40px}
+    .callouts{position:static}
+    .steps{grid-template-columns:1fr}
+  }
+  @media (max-width:640px){
+    .nav-links{display:none}
+    .hero{padding:56px 0 48px}
+    .lead{font-size:17px}
+    .features{grid-template-columns:1fr}
+    .safety-card{grid-template-columns:1fr}
+    section{padding:64px 0}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <a class="brand" href="#top">
+      <span class="logo">
+        <svg width="18" height="18" viewBox="0 0 24 24"><path d="M13.5 2 6 13h4.5L10 22l7.5-11H13z" fill="#E53935"/></svg>
+      </span>
+      Charge Separation
+    </a>
+    <nav class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#screen">Main screen</a>
+      <a href="#how">How it works</a>
+      <a href="#safety">Safety</a>
+      <a href="#download">Download</a>
+    </nav>
+    <a class="gh-btn" href="https://github.com/aswew2432/charge_bypass" target="_blank" rel="noopener">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      GitHub
+    </a>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ============================================================ HERO -->
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="badges anim">
+          <span class="badge red"><b>v1.2.0</b></span>
+          <span class="badge">Android <b>10+</b></span>
+          <span class="badge">Root required</span>
+          <span class="badge">MIT licensed</span>
+        </div>
+        <h1 class="anim d1">Stop charging.<br><span class="grad">Start playing.</span></h1>
+        <p class="lead anim d2">
+          <b>Charge Separation</b> is a real charge bypass for rooted phones.
+          While you game, the charger powers the phone directly and the
+          battery stays idle — <b>cooler, healthier, and still at 85%</b> when
+          your match ends.
+        </p>
+        <div class="cta-row anim d3">
+          <a class="btn btn-primary" href="https://github.com/aswew2432/charge_bypass/releases/download/v1.2.0/ChargeSeparation-v1.2.0.apk">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>
+            Download APK
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/aswew2432/charge_bypass/releases/tag/v1.2.0">
+            Release notes
+          </a>
+        </div>
+        <p class="hero-note anim d3">
+          Free &amp; open source · bypass = <code>echo 0 &gt; …/charging_enabled</code>
+        </p>
+      </div>
+      <div class="hero-visual anim d2">
+        <div class="glow"></div>
+        <img src="assets/mockup-main.png" alt="Charge Separation main screen on a phone — bypass active">
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== FEATURES -->
+  <section id="features">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">What it does</div>
+        <h2>Everything you need,<br>nothing you don't</h2>
+        <p class="section-lead">
+          One job done properly: keep charge out of the battery while the
+          phone stays powered — with automation, live telemetry and hard
+          safety limits.
+        </p>
+      </div>
+      <div class="features">
+        <div class="feature anim">
+          <div class="ficon red">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2 6 13h4.5L10 22l7.5-11H13z"/></svg>
+          </div>
+          <h3>Real charge bypass</h3>
+          <p>Writes <b>0</b> to the kernel charging node so the phone runs on
+             charger power while the battery stops charging. Restore with
+             <b>1</b> — no kernel tricks, just the node your device exposes.</p>
+        </div>
+        <div class="feature anim d1">
+          <div class="ficon green">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+          </div>
+          <h3>Per-app automation</h3>
+          <p>Toggle your games in the Apps list. The bypass starts the moment
+             a toggled app opens and stops — safely — when it closes.</p>
+        </div>
+        <div class="feature anim d2">
+          <div class="ficon orange">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V6a2 2 0 1 1 4 0v5m0-2a2 2 0 1 1 4 0v2m-8-1a2 2 0 1 0-4 0v4a8 8 0 0 0 8 8h1a7 7 0 0 0 7-7v-4a2 2 0 1 0-4 0"/></svg>
+          </div>
+          <h3>Swipe status panel</h3>
+          <p>Swipe inward from the top edge (or the sides in landscape) to
+             open a status card over your game — toggle bypass, read battery,
+             temperature and current, without leaving the action.</p>
+        </div>
+        <div class="feature anim">
+          <div class="ficon green">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 5v6c0 5.25 3.4 10.15 8 11.35C16.6 21.15 20 16.25 20 11V5l-8-3zm-1 13.5-3.2-3.2 1.4-1.4L11 12.7l4.4-4.4 1.4 1.4L11 15.5z"/></svg>
+          </div>
+          <h3>Safety first</h3>
+          <p>Normal charging is forced below 20% or above 45 °C, on unplug,
+             on any error, at boot and when the service stops. Limits show
+             up red on the panel — and they are not optional.</p>
+        </div>
+        <div class="feature anim d1">
+          <div class="ficon orange">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V5m5 14V9m5 10v-6m5 6V7"/></svg>
+          </div>
+          <h3>Live readout</h3>
+          <p>Battery level, temperature and current in mA — read from the
+             real hardware state, so “bypass active” is only shown when
+             charging has actually stopped.</p>
+        </div>
+        <div class="feature anim d2">
+          <div class="ficon red">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 8h14M5 16h14"/><circle cx="9" cy="8" r="2.6" fill="currentColor" stroke="none"/><circle cx="15" cy="16" r="2.6" fill="currentColor" stroke="none"/></svg>
+          </div>
+          <h3>Full control</h3>
+          <p>Master toggle, manual bypass button, editable node path and
+             values, a 10-second test button and a copyable event log.
+             Root status tells you exactly what is wrong when it is.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= SHOWCASE -->
+  <section id="screen">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">Main screen</div>
+        <h2>Clean, dark and honest</h2>
+        <p class="section-lead">
+          The whole app lives on one screen. Real state first, controls
+          second, everything else below — scrollable and readable in the
+          dark.
+        </p>
+      </div>
+      <div class="showcase-grid">
+        <div class="callouts">
+          <div class="callout anim">
+            <div class="num">1</div>
+            <div>
+              <h4>Root status, no guessing</h4>
+              <p>“Root OK”, “Root denied” or “su binary not found” — the real
+                 reason, with raw su output in Details and a Retry button.</p>
+            </div>
+          </div>
+          <div class="callout anim d1">
+            <div class="num">2</div>
+            <div>
+              <h4>Live hardware state</h4>
+              <p>Charger, battery %, temperature and current in mA, with the
+                 “Bypass active” chip that reflects what the kernel is doing.</p>
+            </div>
+          </div>
+          <div class="callout anim d2">
+            <div class="num">3</div>
+            <div>
+              <h4>Master toggle + manual bypass</h4>
+              <p>One switch to arm the service, one button to force bypass
+                 right now (only while the charger is connected and no safety
+                 limit is active).</p>
+            </div>
+          </div>
+          <div class="callout anim d3">
+            <div class="num">4</div>
+            <div>
+              <h4>Node settings you can trust</h4>
+              <p>The exact node path and values the service uses, editable —
+                 with Save and a 10-second live Test before you rely on it.</p>
+            </div>
+          </div>
+          <div class="callout anim d3">
+            <div class="num">5</div>
+            <div>
+              <h4>Swipe panel &amp; banner</h4>
+              <p>Configure the invisible edge strips (thickness, swipe area)
+                 and the 2-second banner that reports automatic bypass
+                 changes.</p>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="shot-frame anim d1">
+            <img src="assets/screenshot-main.png" alt="Full-length screenshot of the Charge Separation main screen">
+          </div>
+          <p class="shot-caption">Full main screen — status, control, safety, settings and log.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================== HOW -->
+  <section id="how" class="how">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">How it works</div>
+        <h2>Three steps to a cool battery</h2>
+        <p class="section-lead">
+          Charge Separation talks to one sysfs node through a single
+          persistent root shell and keeps the value applied every 10 seconds.
+        </p>
+      </div>
+      <div class="steps">
+        <div class="step anim">
+          <div class="snum">01</div>
+          <h3>Grant root</h3>
+          <p>Install the APK, open it and allow superuser in APatch Manager
+             (or Magisk). The root card turns green when everything is
+             writable.</p>
+        </div>
+        <div class="step anim d1">
+          <div class="snum">02</div>
+          <h3>Pick your games</h3>
+          <p>Open the <b>Apps</b> tab and toggle every app that should
+             trigger the bypass. Only toggled apps get automation and the
+             swipe panel.</p>
+        </div>
+        <div class="step anim d2">
+          <div class="snum">03</div>
+          <h3>Plug in and play</h3>
+          <p>Connect the charger and open your game. The service stops the
+             charging — and re-applies it every 10 seconds so nothing drifts
+             back.</p>
+        </div>
+      </div>
+      <div class="code-card anim">
+        <div><span class="c"># what the service does, in plain shell</span></div>
+        <div><span class="p">$</span> <span class="r">echo 0</span> &gt; /sys/class/power_supply/main/charging_enabled <span class="c">&nbsp;&nbsp;# bypass — battery idle</span></div>
+        <div><span class="p">$</span> <span class="g">echo 1</span> &gt; /sys/class/power_supply/main/charging_enabled <span class="c">&nbsp;&nbsp;# normal charging</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ SAFETY -->
+  <section id="safety">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">Safety</div>
+        <h2>Hard limits, always on</h2>
+      </div>
+      <div class="safety-card anim">
+        <div class="shield">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 5v6c0 5.25 3.4 10.15 8 11.35C16.6 21.15 20 16.25 20 11V5l-8-3z"/></svg>
+        </div>
+        <div>
+          <h3>The battery comes first</h3>
+          <p>
+            Bypass is <b>never</b> allowed to hurt the battery. Normal charging
+            is restored automatically whenever it is the safer state — no
+            questions, no settings to flip.
+          </p>
+          <p>
+            When a limit fires, the status panel turns <b>red</b> with a
+            “Battery low” or “Too hot” line, and bypass stays locked out
+            until the battery recovers above <b>22%</b> and the temperature
+            drops below <b>43 °C</b>.
+          </p>
+          <div class="limit-row">
+            <span class="limit"><span class="dot"></span>Battery below 20%</span>
+            <span class="limit"><span class="dot"></span>Temperature above 45 °C</span>
+            <span class="limit"><span class="dot"></span>Charger unplugged</span>
+            <span class="limit"><span class="dot"></span>Toggled app closed</span>
+            <span class="limit"><span class="dot"></span>Any error or reboot</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================== DOWNLOAD -->
+  <section id="download">
+    <div class="container">
+      <div class="download-card anim">
+        <div class="dbolt">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M13.5 2 6 13h4.5L10 22l7.5-11H13z"/></svg>
+        </div>
+        <h2>Get Charge Separation</h2>
+        <p class="dl-meta">
+          v1.2.0 · Android 10+ · rooted device<br>
+          <code>ChargeSeparation-v1.2.0.apk</code> · 55 MB
+        </p>
+        <div class="cta-row" style="justify-content:center">
+          <a class="btn btn-primary" href="https://github.com/aswew2432/charge_bypass/releases/download/v1.2.0/ChargeSeparation-v1.2.0.apk">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 21h16"/></svg>
+            Download APK
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/aswew2432/charge_bypass/releases" target="_blank" rel="noopener">
+            All releases
+          </a>
+        </div>
+        <p class="dl-notes">
+          You may need to allow “install unknown apps” for your browser or
+          file manager. Requires a rooted phone whose kernel exposes
+          <b style="color:#C9C9D2">/sys/class/power_supply/main/charging_enabled</b>
+          (built for the Red Magic 5S).
+        </p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="container footer-grid">
+    <div>
+      <b style="color:var(--txt)">Charge Separation</b> — open source under the
+      MIT license. Not affiliated with ZTE or nubia. Use at your own risk.
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/aswew2432/charge_bypass" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/aswew2432/charge_bypass/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/aswew2432/charge_bypass/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
