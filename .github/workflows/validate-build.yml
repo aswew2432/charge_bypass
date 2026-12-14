@@ -20,10 +20,12 @@ jobs:
           set +e
           ./gradlew assembleDebug > build.log 2>&1
           code=$?
-          tail -n 80 build.log
+          tail -n 60 build.log
           if [ $code -ne 0 ]; then
-            grep -E "^e: |FAILURE:|What went wrong|Could not (resolve|download)|> " build.log | head -30 | sed 's/^/::error title=build-error::/'
-            grep -qE "^e: " build.log || tail -n 25 build.log | sed 's/^/::error title=build-log::/'
+            grep -E "^e: " build.log | head -20 | sed 's/^/::error title=compile-error::/'
+            grep -E "FAILURE:|Could not (resolve|download)" build.log | head -10 | sed 's/^/::error title=build-error::/'
+            grep -A6 "What went wrong" build.log | head -12 | sed 's/^/::error title=build-error::/'
+            grep -qE "^e: |FAILURE:" build.log || tail -n 25 build.log | sed 's/^/::error title=build-log::/'
             exit $code
           fi
           echo "Build OK"
